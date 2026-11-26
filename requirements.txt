@@ -1,0 +1,4 @@
+fastapi==0.115.14
+uvicorn[standard]==0.32.1
+sqlalchemy==2.0.58
+pydantic==2.14.4
