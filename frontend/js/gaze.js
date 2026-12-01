@@ -7,6 +7,7 @@
 //   provider.clearCalibration()             forget previous calibration
 //   provider.startRecording() / stopRecording() -> [[t_ms, x, y], ...]
 //   provider.stop()                         release the camera
+//   provider.liveRate()                     gaze samples in the last second
 //
 // Timestamps are performance.now() milliseconds. Coordinates are viewport
 // CSS pixels. To use a different tracker (MediaPipe, a team prototype),
@@ -17,6 +18,13 @@ class WebGazerProvider {
   #buffer = null;
   #lastSampleAt = 0;
   #nullStreak = 0;
+  #recent = []; // sample times in the last second, for liveRate()
+  #debug = false;
+
+  constructor(debug = false) {
+    this.#debug = debug;
+    if (debug) this.name = "webgazer_debug";
+  }
 
   async start() {
     const wg = window.webgazer;
@@ -34,7 +42,9 @@ class WebGazerProvider {
     // Calibration is driven explicitly via train(); clicks on answer
     // buttons must not silently retrain the model during trials.
     wg.removeMouseEventListeners();
-    wg.showPredictionPoints(false);
+    // Debug mode shows the live gaze dot; never in real sessions.
+    wg.showPredictionPoints(this.#debug);
+    if (this.#debug) this.setPreview(true);
     this.clearCalibration();
   }
 
@@ -46,6 +56,8 @@ class WebGazerProvider {
     }
     this.#nullStreak = 0;
     this.#lastSampleAt = now;
+    this.#recent.push(now);
+    while (this.#recent[0] < now - 1000) this.#recent.shift();
     if (this.#buffer) this.#buffer.push([now, data.x, data.y]);
   }
 
@@ -60,7 +72,14 @@ class WebGazerProvider {
     return performance.now() - this.#lastSampleAt < 1000 && this.#nullStreak < 10;
   }
 
+  liveRate() {
+    const now = performance.now();
+    return this.#recent.filter((t) => t >= now - 1000).length;
+  }
+
   setPreview(visible) {
+    // In debug mode the camera preview stays on for the whole session.
+    if (this.#debug) visible = true;
     window.webgazer.showVideoPreview(visible);
     window.webgazer.showFaceOverlay(visible);
     window.webgazer.showFaceFeedbackBox(visible);
@@ -121,6 +140,9 @@ class MouseProvider {
   isTracking() {
     return true;
   }
+  liveRate() {
+    return 30;
+  }
   setPreview() {}
   train() {}
   clearCalibration() {}
@@ -137,6 +159,6 @@ class MouseProvider {
   }
 }
 
-export function createProvider(name) {
-  return name === "mouse" ? new MouseProvider() : new WebGazerProvider();
+export function createProvider(name, { debug = false } = {}) {
+  return name === "mouse" ? new MouseProvider() : new WebGazerProvider(debug);
 }

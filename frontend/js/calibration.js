@@ -4,12 +4,21 @@ import { t } from "./i18n.js";
 
 const CLICKS_PER_POINT = 5;
 
-// Fractions of the viewport. 9-point grid for calibration.
-const CALIB_POINTS = [
+// Fractions of the viewport. 9-point grid for calibration; large screens get
+// 4 extra inner points (13 in total, as in Semmelmann & Weigelt, 2018),
+// because a larger screen needs more points to be calibrated well.
+const CALIB_POINTS_9 = [
   [0.1, 0.1], [0.5, 0.1], [0.9, 0.1],
   [0.1, 0.5], [0.5, 0.5], [0.9, 0.5],
   [0.1, 0.9], [0.5, 0.9], [0.9, 0.9],
 ];
+const CALIB_POINTS_13 = [...CALIB_POINTS_9, [0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]];
+// Window width from which a screen counts as large (a 15.6" laptop is ~34 cm).
+export const LARGE_SCREEN_CM = 40;
+
+export function calibrationPoints(windowWidthCm) {
+  return windowWidthCm >= LARGE_SCREEN_CM ? CALIB_POINTS_13 : CALIB_POINTS_9;
+}
 // Validation targets differ from calibration targets, so validation measures
 // generalization rather than memorized points.
 const VALID_POINTS = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
@@ -43,13 +52,13 @@ function makeDot(stage, x, y, cls = "") {
   return dot;
 }
 
-export async function runCalibration(provider) {
+export async function runCalibration(provider, calibPoints = CALIB_POINTS_9) {
   provider.clearCalibration();
   const stage = makeStage();
   const label = document.createElement("div");
   label.className = "stage-label";
   stage.appendChild(label);
-  const points = shuffle(CALIB_POINTS);
+  const points = shuffle(calibPoints);
   try {
     for (let i = 0; i < points.length; i++) {
       label.textContent = t("calibProgress", { n: i + 1, total: points.length });

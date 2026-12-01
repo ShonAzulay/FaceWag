@@ -5,21 +5,25 @@
 //   ?group=lay|professional   which recruitment link was used
 //   ?src=<tag>           recruitment source tag (e.g. vet-association)
 //   ?gaze=mouse          development mode: simulate gaze with the mouse
+//   ?debug=1             debug view: camera preview, live gaze dot, accuracy map
 
 import { Api, ApiError } from "./api.js";
-import { runCalibration, runValidation } from "./calibration.js";
+import { calibrationPoints, runCalibration, runValidation } from "./calibration.js";
+import { showValidation, startDebugPanel } from "./debug.js";
 import { createProvider } from "./gaze.js";
 import { getLang, initLang, onLangChange, otherLang, setLang, t } from "./i18n.js";
 
 const params = new URLSearchParams(location.search);
 const api = new Api();
 const providerName = params.get("gaze") === "mouse" ? "mouse" : "webgazer";
-const provider = createProvider(providerName);
+const debug = params.get("debug") === "1";
+const provider = createProvider(providerName, { debug });
 
 let config = null;
 let providerStarted = false;
 let inExperiment = false;
 let currentTrialFlags = null; // Set while a stimulus is on screen
+let windowWidthCm = 0; // from the credit-card measurement; picks 9 or 13 calibration points
 let rerender = null;
 
 const app = document.getElementById("app");
@@ -208,7 +212,7 @@ function welcome() {
           recruitment_source: (params.get("src") || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) || null,
           user_agent: navigator.userAgent.slice(0, 512),
           screen: screenInfo(),
-          gaze_provider: providerName,
+          gaze_provider: provider.name,
         });
         config = res.config;
         renderChrome();
@@ -329,6 +333,7 @@ function screenSize() {
     resize();
     const submit = (pxPerCm, measured) => async () => {
       await api.screen({ px_per_cm: pxPerCm, screen: screenInfo() });
+      windowWidthCm = innerWidth / pxPerCm;
       if (!measured) api.event("screen_not_measured");
       camera();
     };
@@ -433,7 +438,9 @@ function calibrate(kind, afterTrial = null) {
       await submitValidation(kind, points, afterTrial, resolveFlow);
     });
     intro("calibTitle", "calibBody", async () => {
-      await runCalibration(provider);
+      const calibPoints = calibrationPoints(windowWidthCm);
+      api.event("calibration_points", { n: calibPoints.length, window_width_cm: Math.round(windowWidthCm) });
+      await runCalibration(provider, calibPoints);
       doValidate();
     });
   }).then(() => (kind === "initial" ? instructions() : undefined));
@@ -443,6 +450,7 @@ async function submitValidation(kind, points, afterTrial, onPass) {
   let res;
   try {
     res = await api.validation({ kind, after_trial: afterTrial, points });
+    if (debug) showValidation(points, res);
   } catch (e) {
     console.error(e);
     show(() => h("section", { class: "card" }, errorBox(t("errorReload"))));
@@ -645,5 +653,6 @@ async function runTrials() {
 // ---------------------------------------------------------------- start
 
 initLang(params.get("lang"));
+if (debug) startDebugPanel(provider, () => providerStarted);
 renderChrome();
 welcome();

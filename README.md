@@ -23,7 +23,7 @@ A browser-based experiment that estimates gaze from the participant's own webcam
 4. Screen measurement. The participant matches an on-screen rectangle to a credit card, which gives px/cm and lets errors be reported in degrees of visual angle. The participant is then asked to sit at arm's length, about 60 cm.
 5. Camera check. The face must be detected for at least 1 s before the participant can continue.
 6. Full screen. Exits and tab switches are logged and flagged on the trial they happen in.
-7. Calibration. Nine points, 5 clicks each.
+7. Calibration. Nine points, 5 clicks each. If the measured window is at least 40 cm wide, 13 points are used instead (larger screens need more points). The number is logged as a `calibration_points` event.
 8. Validation. Five different points, look only. The server computes accuracy and precision in px and degrees, then decides:
    - continue, if mean accuracy ≤ `FACEWAG_VALIDATION_THRESHOLD_DEG` (default 4.5°), every point produced data, and the sampling rate is at least 10 Hz;
    - recalibrate, up to `FACEWAG_MAX_RECALIBRATIONS` times;
@@ -106,6 +106,7 @@ The page accepts these URL parameters:
 - `?group=lay` or `?group=professional` marks the recruitment link.
 - `?src=<tag>` records the recruitment source.
 - `?gaze=mouse` simulates gaze with the mouse, for development. Such sessions are recorded as `gaze_provider=mouse` and must be excluded from analysis.
+- `?debug=1` turns on the debug view: the camera preview with the face overlay stays on, the live gaze dot is shown, and a panel shows face detection, samples per second, the last accuracy check, and a small map of each check target against the mean gaze. Such sessions are recorded as `gaze_provider=webgazer_debug` and must be excluded from analysis.
 
 Run the tests with `pytest`.
 
@@ -131,7 +132,7 @@ Run the tests with `pytest`.
 backend/app/    FastAPI app: api.py (participant flow), export.py (researcher CSV),
                 metrics.py (accuracy/precision), design.py (stimulus order),
                 stimuli.py (manifest + AOI mapping), models.py, schemas.py, config.py
-frontend/       index.html, css/, js/ (app.js flow, calibration.js, gaze.js providers, i18n.js texts)
+frontend/       index.html, css/, js/ (app.js flow, calibration.js, gaze.js providers, debug.js debug view, i18n.js texts)
 stimuli/        stimuli.json + images/
 scripts/        fetch_webgazer.py, make_placeholder_stimuli.py
 tests/          pytest suite

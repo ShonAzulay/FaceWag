@@ -166,3 +166,15 @@ def test_export_disabled_without_token(tmp_path):
     c = TestClient(create_app(Settings(database_url=f"sqlite:///{tmp_path / 'x.db'}", admin_token="",
                                        stimuli_dir=ROOT_DIR / "stimuli")))
     assert c.get("/api/admin/export/trials.csv", headers={"Authorization": "Bearer "}).status_code == 403
+
+
+def test_debug_and_mouse_sessions_are_marked_in_export(client):
+    """Development modes must be easy to exclude from analysis."""
+    for provider in ("webgazer_debug", "mouse"):
+        start_session(client, gaze_provider=provider)
+    assert client.post("/api/sessions", json={"lang": "he", "screen": {
+        "screen_width": 1920, "screen_height": 1080, "window_width": 1920,
+        "window_height": 1080, "device_pixel_ratio": 1}, "gaze_provider": "other"}).status_code == 422
+    text = client.get("/api/admin/export/participants.csv", headers=AUTH).text.lstrip("\ufeff")
+    providers = sorted(r["gaze_provider"] for r in csv.DictReader(io.StringIO(text)))
+    assert providers == ["mouse", "webgazer_debug"]

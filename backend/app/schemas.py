@@ -26,7 +26,8 @@ class SessionCreate(BaseModel):
     recruitment_source: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_.-]*$")
     user_agent: str | None = Field(default=None, max_length=512)
     screen: ScreenInfo
-    gaze_provider: Literal["webgazer", "mouse"] = "webgazer"
+    # "mouse" and "webgazer_debug" are development modes; exclude from analysis.
+    gaze_provider: Literal["webgazer", "webgazer_debug", "mouse"] = "webgazer"
 
 
 class ExperimentConfig(BaseModel):
