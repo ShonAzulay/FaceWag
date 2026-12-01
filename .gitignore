@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Participant data: never commit
+data/
+*.db
+*.db-wal
+*.db-shm
+exports/
+
+# Third-party assets fetched by scripts/fetch_webgazer.py
+frontend/vendor/
+
+# Secrets
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
