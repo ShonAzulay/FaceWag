@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -41,6 +41,7 @@ class Database:
         from . import models  # noqa: F401  (register tables)
 
         Base.metadata.create_all(self.engine)
+        upgrade_demographics(self.engine)
 
     def session(self) -> Iterator[Session]:
         db = self.SessionLocal()
@@ -48,3 +49,29 @@ class Database:
             yield db
         finally:
             db.close()
+
+
+def upgrade_demographics(engine: Engine) -> None:
+    """Convert databases from before age and experience were stored as ranges.
+
+    Older versions stored exact `age` and `years_experience`. Each row gets
+    its ranges, then the exact columns are dropped. Runs once; later runs
+    find no `age` column and do nothing.
+    """
+    from .models import age_range, years_range
+
+    cols = {c["name"] for c in inspect(engine).get_columns("demographics")}
+    if "age" not in cols:
+        return
+    with engine.begin() as conn:
+        for name in ("age_range", "years_range"):
+            if name not in cols:
+                conn.execute(text(f"ALTER TABLE demographics ADD COLUMN {name} VARCHAR(8)"))
+        rows = conn.execute(text("SELECT participant_id, age, years_experience FROM demographics")).all()
+        for pid, age, years in rows:
+            conn.execute(
+                text("UPDATE demographics SET age_range = :a, years_range = :y WHERE participant_id = :p"),
+                {"a": age_range(int(age)), "y": years_range(float(years or 0)), "p": pid},
+            )
+        conn.execute(text("ALTER TABLE demographics DROP COLUMN age"))
+        conn.execute(text("ALTER TABLE demographics DROP COLUMN years_experience"))

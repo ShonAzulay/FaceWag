@@ -76,12 +76,12 @@ def participants_rows(db: Session):
 
 
 def demographics_rows(db: Session):
-    header = ["participant_id", "group", "age", "gender", "dog_owner", "profession", "years_experience",
+    header = ["participant_id", "group", "age_range", "gender", "dog_owner", "profession", "years_range",
               "vision_corrected", "country"]
 
     def rows():
         for d in db.scalars(select(Demographics)):
-            yield [d.participant_id, d.group, d.age, d.gender, d.dog_owner, d.profession, d.years_experience,
+            yield [d.participant_id, d.group, d.age_range, d.gender, d.dog_owner, d.profession, d.years_range,
                    d.vision_corrected or "", d.country or ""]
 
     return header, rows()

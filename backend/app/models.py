@@ -1,7 +1,9 @@
 """Database tables.
 
 Privacy: no table stores names, e-mails, IP addresses or video. A participant
-is identified only by a random UUID generated on the server.
+is identified only by a random UUID generated on the server. Age and years of
+experience are stored only as ranges, and the personal withdrawal code only
+as a hash.
 """
 from __future__ import annotations
 
@@ -20,6 +22,25 @@ def _now() -> datetime:
 
 def _uuid() -> str:
     return uuid.uuid4().hex
+
+
+# Exact age and years of experience could identify people in a small
+# professional pool, so only these ranges are stored.
+def age_range(age: int) -> str:
+    for top, label in ((24, "18-24"), (34, "25-34"), (44, "35-44"), (54, "45-54"), (64, "55-64")):
+        if age <= top:
+            return label
+    return "65+"
+
+
+def years_range(years: float) -> str:
+    """Ranges are half-open ("3-5" means 3 <= years < 6); 3 is the professional threshold."""
+    if years <= 0:
+        return "none"
+    for below, label in ((3, "under_3"), (6, "3-5"), (11, "6-10"), (21, "11-20")):
+        if years < below:
+            return label
+    return "21+"
 
 
 class Participant(Base):
@@ -61,17 +82,30 @@ class Demographics(Base):
     __tablename__ = "demographics"
 
     participant_id: Mapped[str] = mapped_column(ForeignKey("participants.id"), primary_key=True)
-    age: Mapped[int] = mapped_column(Integer)
+    age_range: Mapped[str] = mapped_column(String(8))  # see age_range()
     gender: Mapped[str] = mapped_column(String(16))
     dog_owner: Mapped[str] = mapped_column(String(16))  # current | past | never
     profession: Mapped[str] = mapped_column(String(32))  # none | veterinarian | trainer | other
-    years_experience: Mapped[float] = mapped_column(Float, default=0)
+    years_range: Mapped[str] = mapped_column(String(8), default="none")  # see years_range()
     # Derived on the server from the answers above.
     group: Mapped[str] = mapped_column(String(16))  # lay | professional | ineligible
     vision_corrected: Mapped[str | None] = mapped_column(String(16))  # none | glasses | lenses
     country: Mapped[str | None] = mapped_column(String(64))
 
     participant: Mapped[Participant] = relationship(back_populates="demographics")
+
+
+class WithdrawalCode(Base):
+    """Lets a participant delete their data after the session has ended.
+
+    Only a SHA-256 hash of the code is stored; the code itself is shown once,
+    to the participant.
+    """
+
+    __tablename__ = "withdrawal_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    participant_id: Mapped[str] = mapped_column(ForeignKey("participants.id"), unique=True)
 
 
 class Calibration(Base):

@@ -296,6 +296,35 @@ h1 { font-size: 1.6rem; line-height: 1.25; letter-spacing: -0.015em; margin: 0; 
 .details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .details p { color: var(--muted); }
 
+/* Personal withdrawal code (end screens) */
+.code-box {
+  margin: 22px auto 0;
+  max-width: 520px;
+  padding: 16px 18px;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--line));
+  border-radius: 16px;
+  background: var(--panel-soft);
+  text-align: start;
+}
+.code-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-weight: 700; }
+.code-title svg { width: 20px; height: 20px; color: var(--accent); }
+.code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.code-row code {
+  flex: 1;
+  min-width: 0;
+  font: 700 1.35rem/1.2 Consolas, "Cascadia Mono", monospace;
+  letter-spacing: 0.08em;
+  text-align: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  user-select: all;
+}
+.code-row .secondary { margin: 0; padding: 9px 20px; }
+.code-box .hint { color: var(--muted); font-size: 0.88rem; margin: 10px 0 0; overflow-wrap: anywhere; }
+input.code-input { width: 100%; max-width: 22rem; font-family: Consolas, "Cascadia Mono", monospace; letter-spacing: 0.06em; text-transform: uppercase; }
+
 /* ------------------------------------------------------------ buttons */
 
 button { font: inherit; cursor: pointer; }

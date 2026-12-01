@@ -42,12 +42,18 @@ async function request(method, path, body) {
 export class Api {
   constructor() {
     this.pid = null;
+    this.withdrawalCode = null;
   }
 
   async createSession(payload) {
     const res = await request("POST", "/api/sessions", payload);
     this.pid = res.participant_id;
+    this.withdrawalCode = res.withdrawal_code;
     return res;
+  }
+
+  withdrawByCode(code) {
+    return request("POST", "/api/withdraw-by-code", { code });
   }
 
   #s(path) {

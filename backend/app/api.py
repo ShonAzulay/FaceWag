@@ -5,10 +5,13 @@ Session flow enforced by the server (the client cannot skip steps):
     create -> consent -> demographics -> screen -> validation(passed)
            -> trials (with drift checks) -> complete
 
-Withdrawal is allowed at any time and deletes the participant's data.
+Withdrawal is allowed at any time and deletes the participant's data. After
+the session, the personal code shown to the participant does the same.
 """
 from __future__ import annotations
 
+import hashlib
+import re
 import secrets
 from datetime import datetime, timezone
 
@@ -20,12 +23,37 @@ from . import schemas
 from .config import Settings
 from .design import constrained_order
 from .metrics import evaluate_validation, trial_quality
-from .models import Calibration, Demographics, Event, Participant, Trial
+from .models import (
+    Calibration, Demographics, Event, Participant, Trial, WithdrawalCode, age_range, years_range,
+)
 from .stimuli import AOI_NAMES, StimulusSet
 
-CONSENT_VERSION = "draft-2026-11"
+CONSENT_VERSION = "draft-2026-12"
+
+# No 0/O, 1/I/L: easy to read back and type. 12 characters ~ 59 bits.
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 router = APIRouter(prefix="/api")
+
+
+def new_withdrawal_code() -> str:
+    raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(12))
+    return f"{raw[:4]}-{raw[4:8]}-{raw[8:]}"
+
+
+def hash_code(code: str) -> str:
+    """Hash of the normalized code (case, dashes and spaces ignored)."""
+    return hashlib.sha256(re.sub(r"[^A-Z0-9]", "", code.upper()).encode()).hexdigest()
+
+
+def _erase(db: Session, p: Participant) -> None:
+    """Delete everything about a participant except the bare, anonymous row."""
+    for model in (Trial, Calibration, Event, Demographics, WithdrawalCode):
+        db.execute(delete(model).where(model.participant_id == p.id))
+    p.status = "withdrawn"
+    p.screen = None
+    p.user_agent = None
+    p.stimulus_order = []
 
 
 def get_settings(request: Request) -> Settings:
@@ -105,8 +133,10 @@ def create_session(
     db.flush()
     if not ok:
         db.add(Event(participant_id=p.id, type="order_constraints_relaxed"))
+    code = new_withdrawal_code()
+    db.add(WithdrawalCode(code_hash=hash_code(code), participant_id=p.id))
     db.commit()
-    return schemas.SessionCreated(participant_id=p.id, config=_config(settings, stim))
+    return schemas.SessionCreated(participant_id=p.id, withdrawal_code=code, config=_config(settings, stim))
 
 
 @router.post("/sessions/{pid}/lang", status_code=204)
@@ -143,10 +173,16 @@ def demographics(
 ):
     p = _participant(db, pid)
     _require(p.consent_at is not None, "consent")
+    # The exact age and years are used here and then dropped; only ranges are stored.
     group = classify_group(body, settings)
     row = db.get(Demographics, pid) or Demographics(participant_id=pid)
-    for k, v in body.model_dump().items():
-        setattr(row, k, v)
+    row.age_range = age_range(body.age)
+    row.years_range = years_range(body.years_experience)
+    row.gender = body.gender
+    row.dog_owner = body.dog_owner
+    row.profession = body.profession
+    row.vision_corrected = body.vision_corrected
+    row.country = body.country
     row.group = group
     db.add(row)
     db.commit()
@@ -323,11 +359,15 @@ def complete(pid: str, db: Session = Depends(get_db)):
 @router.post("/sessions/{pid}/withdraw", status_code=204)
 def withdraw(pid: str, db: Session = Depends(get_db)):
     """Participant withdraws consent: delete everything except the bare row."""
-    p = _participant(db, pid, active=False)
-    for model in (Trial, Calibration, Event, Demographics):
-        db.execute(delete(model).where(model.participant_id == pid))
-    p.status = "withdrawn"
-    p.screen = None
-    p.user_agent = None
-    p.stimulus_order = []
+    _erase(db, _participant(db, pid, active=False))
+    db.commit()
+
+
+@router.post("/withdraw-by-code", status_code=204)
+def withdraw_by_code(body: schemas.WithdrawByCodeIn, db: Session = Depends(get_db)):
+    """Withdrawal after the session, with the personal code from the end screen."""
+    row = db.get(WithdrawalCode, hash_code(body.code))
+    if row is None:
+        raise HTTPException(404, "unknown code")
+    _erase(db, db.get(Participant, row.participant_id))
     db.commit()

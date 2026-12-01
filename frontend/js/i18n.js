@@ -35,7 +35,8 @@ const STRINGS = {
     consentBody: [
       "מטרת המחקר: להבין לאן אנשים מסתכלים כשהם מזהים רגשות של כלבים, ולהשוות זאת למודל ממוחשב.",
       "ההשתתפות מרצון. אפשר להפסיק בכל רגע בלי לתת סיבה, בכפתור שבתחתית המסך. אם תפסיקו, הנתונים שלכם יימחקו.",
-      "מה נשמר: נקודות המבט על המסך, התשובות שלכם, נתוני רקע כמו גיל ומקצוע, ופרטים טכניים על המסך והדפדפן.",
+      "בסוף הניסוי תקבלו קוד אישי. איתו תוכלו למחוק את הנתונים שלכם גם אחרי שהניסוי נגמר.",
+      "מה נשמר: נקודות המבט על המסך, התשובות שלכם, נתוני רקע כמו טווח גיל ומקצוע, ופרטים טכניים על המסך והדפדפן. הגיל ושנות הניסיון נשמרים רק כטווח, לא כמספר מדויק.",
       "מה לא נשמר: שם, מייל, כתובת IP, תמונות או וידאו שלכם.",
       "הנתונים נשמרים בצורה אנונימית ומשמשים למחקר בלבד.",
     ],
@@ -137,6 +138,16 @@ const STRINGS = {
     chipTime: "כ־20 דקות",
     chipPrivate: "הווידאו לא יוצא מהמחשב",
     aoiHint: "לחצו על האזורים בשרטוט או ברשימה",
+
+    codeTitle: "הקוד האישי שלכם",
+    codeBody: "שמרו את הקוד. אם תרצו למחוק את הנתונים שלכם בעתיד, היכנסו לכתובת {url} והזינו אותו. אין לנו דרך אחרת לזהות אתכם.",
+    copyCode: "העתקה",
+    copied: "הועתק",
+    withdrawLaterTitle: "מחיקת הנתונים שלי",
+    withdrawLaterBody: "הזינו את הקוד האישי שקיבלתם בסוף הניסוי. כל הנתונים שנאספו מכם יימחקו.",
+    deleteMyData: "מחיקת הנתונים",
+    codeUnknown: "הקוד לא נמצא. בדקו שהקלדתם אותו נכון.",
+    withdrawnByCodeBody: "הנתונים שלכם נמחקו. תודה.",
   },
 
   en: {
@@ -172,7 +183,8 @@ const STRINGS = {
     consentBody: [
       "Purpose: to understand where people look when they recognize dogs' emotions, and to compare this with a computer model.",
       "Participation is voluntary. You can stop at any time without giving a reason, using the button at the bottom of the screen. If you stop, your data is deleted.",
-      "What is saved: gaze points on the screen, your answers, background information such as age and profession, and technical details about your screen and browser.",
+      "At the end you will get a personal code. With it you can delete your data even after the study is over.",
+      "What is saved: gaze points on the screen, your answers, background information such as age range and profession, and technical details about your screen and browser. Age and years of experience are saved only as ranges, not exact numbers.",
       "What is not saved: your name, e-mail, IP address, photos or video of you.",
       "Data is stored anonymously and used for research only.",
     ],
@@ -274,6 +286,16 @@ const STRINGS = {
     chipTime: "About 20 minutes",
     chipPrivate: "Video never leaves your computer",
     aoiHint: "Click areas on the drawing or in the list",
+
+    codeTitle: "Your personal code",
+    codeBody: "Keep this code. To delete your data in the future, go to {url} and enter it. We have no other way to identify you.",
+    copyCode: "Copy",
+    copied: "Copied",
+    withdrawLaterTitle: "Delete my data",
+    withdrawLaterBody: "Enter the personal code you received at the end of the study. All data collected from you will be deleted.",
+    deleteMyData: "Delete my data",
+    codeUnknown: "Code not found. Check that you typed it correctly.",
+    withdrawnByCodeBody: "Your data has been deleted. Thank you.",
   },
 };
 

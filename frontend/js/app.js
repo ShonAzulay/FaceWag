@@ -582,7 +582,60 @@ function excluded() {
   stopEverything();
   step = null;
   renderChrome();
-  show(() => card("info", t("excludedTitle"), h("p", {}, t("excludedBody"))));
+  show(() => card("info", t("excludedTitle"), h("p", {}, t("excludedBody")), withdrawalCodeBox()));
+}
+
+// The personal code that lets a participant delete their data later.
+function withdrawalCodeBox() {
+  if (!api.withdrawalCode) return "";
+  const copy = h("button", { class: "secondary", type: "button" }, t("copyCode"));
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(api.withdrawalCode);
+      copy.textContent = t("copied");
+    } catch {
+      /* clipboard blocked: the code is still on screen to write down */
+    }
+  });
+  return h(
+    "div", { class: "code-box" },
+    h("p", { class: "code-title" }, icon("shield"), t("codeTitle")),
+    h("div", { class: "code-row" }, h("code", { dir: "ltr" }, api.withdrawalCode), copy),
+    h("p", { class: "hint" }, t("codeBody", { url: `${location.origin}/?withdraw` })),
+  );
+}
+
+// Reached via /?withdraw: delete data later with the personal code.
+function withdrawByCode() {
+  show(() => {
+    const input = h("input", {
+      type: "text", name: "code", dir: "ltr", maxlength: 32, autocomplete: "off", spellcheck: "false",
+      placeholder: "XXXX-XXXX-XXXX", "aria-label": t("codeTitle"), class: "code-input",
+    });
+    const btn = primary(t("deleteMyData"));
+    btn.addEventListener("click", () => {
+      app.querySelector(".error")?.remove();
+      if (!input.value.trim()) return btn.before(errorBox(t("codeUnknown")));
+      if (!confirm(t("withdrawConfirm"))) return;
+      guarded(btn, async () => {
+        try {
+          await api.withdrawByCode(input.value);
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 404)) throw e;
+          btn.disabled = false;
+          btn.before(errorBox(t("codeUnknown")));
+          return;
+        }
+        show(() => card("check", t("withdrawnTitle"), h("p", {}, t("withdrawnByCodeBody"))));
+      });
+    });
+    return card(
+      "shield", t("withdrawLaterTitle"),
+      h("p", {}, t("withdrawLaterBody")),
+      field(t("codeTitle"), input),
+      h("div", { class: "actions" }, btn),
+    );
+  });
 }
 
 function instructions() {
@@ -828,6 +881,7 @@ async function runTrials() {
     h("div", { class: "hero-logo" }, icon("check")),
     h("h1", { tabindex: -1 }, t("doneTitle")),
     h("p", { class: "lead" }, t("doneBody")),
+    withdrawalCodeBox(),
   ), "done");
 }
 
@@ -836,4 +890,5 @@ async function runTrials() {
 initLang(params.get("lang"));
 if (debug) startDebugPanel(provider, () => providerStarted);
 renderChrome();
-welcome();
+if (params.has("withdraw")) withdrawByCode();
+else welcome();

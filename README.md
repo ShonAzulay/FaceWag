@@ -16,7 +16,7 @@ A browser-based experiment that estimates gaze from the participant's own webcam
 
 1. Welcome screen, with device requirements. Phones and tablets are blocked.
 2. Consent. The text is a draft that must be replaced with the ethics-approved wording.
-3. Background questions: age, gender, dog ownership, profession, years of experience and vision correction. The server assigns the group:
+3. Background questions: age, gender, dog ownership, profession, years of experience and vision correction. Age and years of experience are stored only as ranges (see [Privacy and security](#privacy-and-security)). The server assigns the group:
    - `lay`: no professional work with dogs.
    - `professional`: veterinarian or trainer with at least 3 years of active work.
    - `ineligible`: anyone else. These participants may continue, and their data is flagged.
@@ -33,9 +33,9 @@ A browser-based experiment that estimates gaze from the participant's own webcam
    - confidence on a 1–5 scale;
    - which facial regions they relied on.
 10. A short drift check every 10 trials (fails lead to recalibration) and a break every 20 trials.
-11. End screen. The camera is released.
+11. End screen. The camera is released, and the participant gets a personal code (for example `K7QM-2XPA-9CRT`). The same code is shown on the screen for excluded participants.
 
-A "withdraw and delete my data" button is visible throughout. Each screen is in Hebrew (default) or English. The language toggle keeps form answers, and the chosen language is saved with every trial.
+A "withdraw and delete my data" button is visible throughout. After the session, the participant can delete their data by entering the personal code at `/?withdraw`. Each screen is in Hebrew (default) or English. The language toggle keeps form answers, and the chosen language is saved with every trial.
 
 ### Stimuli and model outputs
 
@@ -78,7 +78,7 @@ curl -H "Authorization: Bearer $FACEWAG_ADMIN_TOKEN" http://localhost:8000/api/a
 | Table | Content |
 |---|---|
 | `participants` | Session, status, exclusion reason, screen, px/cm, stimulus order, recruitment link |
-| `demographics` | Background answers and assigned group |
+| `demographics` | Background answers (`age_range`, `years_range`) and assigned group |
 | `validations` | Every validation and drift check: accuracy and precision (deg and px), sampling rate, pass/fail |
 | `trials` | Answer, confidence, self-reported AOIs, reaction time, ground truth, model prediction, outcome category (`both_correct`, `model_only_correct`, `human_only_correct`, `both_wrong`), quality flags |
 | `gaze` | Long format, one row per sample: time from image onset, screen px, image-normalized coordinates, AOI |
@@ -143,7 +143,14 @@ tests/          pytest suite
 ### Privacy and security
 
 - **What is stored:** no names, e-mails, IP addresses, images or video. A participant is a random server-generated id.
+- **Ranges, not exact values:** age and years of experience could identify people in a small professional pool. The server uses the exact values only to assign the group, then stores ranges:
+  - age: `18-24`, `25-34`, `35-44`, `45-54`, `55-64`, `65+`;
+  - years of experience: `none`, `under_3`, `3-5`, `6-10`, `11-20`, `21+` (each range includes its lower bound, so `3-5` means 3 to under 6).
+
+  Databases from older versions are converted on the next start, and their exact columns are dropped.
 - **Withdrawal:** withdrawing deletes the participant's demographics, trials, validations and events.
+- **Withdrawal after the session:** each session gets a random 12-character code, shown to the participant at the end. The server keeps only its SHA-256 hash, in `withdrawal_codes`. Entering the code at `/?withdraw` (`POST /api/withdraw-by-code`) deletes the data the same way. A code works once.
+- **No IP addresses in logs:** the app turns off Uvicorn's access log, which would print every client's IP address. When deploying, check that the reverse proxy or hosting platform in front of the app does not keep IP addresses either. Most do by default.
 - **Hidden labels:** ground truth and model outputs are never sent to the browser.
 - **Self-hosted assets:** all scripts and model files are served from this server, under a strict Content-Security-Policy, and no third-party hosts are contacted. The camera is allowed only for this origin.
 - **Input checks:** all input is validated and size-limited. Trials must match the participant's assigned order, and steps cannot be skipped.

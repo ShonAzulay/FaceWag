@@ -1,8 +1,14 @@
 import csv
 import io
+import logging
+import re
+import sqlite3
+from pathlib import Path
 
+from backend.app.db import Database
+from backend.app.models import age_range, years_range
 from tests.conftest import (
-    DEMO_LAY, PX_PER_CM, ready_session, start_session, trial_body, validation_points,
+    DEMO_LAY, PX_PER_CM, SCREEN, ready_session, start_session, trial_body, validation_points,
 )
 
 AUTH = {"Authorization": "Bearer test-token"}
@@ -155,6 +161,68 @@ def test_withdraw_deletes_data(client):
         text = client.get(f"/api/admin/export/{table}.csv", headers=AUTH).text
         assert pid not in text, table
     assert client.get(f"/api/sessions/{pid}/stimuli").status_code == 409
+
+
+def test_withdraw_later_with_code(client, settings):
+    r = client.post("/api/sessions", json={"lang": "he", "screen": SCREEN})
+    pid, code = r.json()["participant_id"], r.json()["withdrawal_code"]
+    assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}", code)
+    cfg = r.json()["config"]
+    client.post(f"/api/sessions/{pid}/consent", json={"agreed": True, "consent_version": cfg["consent_version"]})
+    client.post(f"/api/sessions/{pid}/demographics", json=DEMO_LAY)
+    client.post(f"/api/sessions/{pid}/events", json={"type": "visibility_hidden"})
+
+    # Only a hash is stored: the code itself is nowhere in the database files.
+    db_path = Path(settings.database_url.removeprefix("sqlite:///"))
+    stored = b"".join(f.read_bytes() for f in db_path.parent.glob(db_path.name + "*"))
+    assert code.encode() not in stored and code.replace("-", "").encode() not in stored
+
+    assert client.post("/api/withdraw-by-code", json={"code": "AAAA-BBBB-CCCC"}).status_code == 404
+    # Case, dashes and spaces do not matter.
+    assert client.post("/api/withdraw-by-code", json={"code": f" {code.replace('-', '').lower()} "}).status_code == 204
+    for table in ("demographics", "events"):
+        assert pid not in client.get(f"/api/admin/export/{table}.csv", headers=AUTH).text, table
+    # The code works once.
+    assert client.post("/api/withdraw-by-code", json={"code": code}).status_code == 404
+
+
+def test_demographics_stored_as_ranges(client):
+    pid, _ = ready_session(client, DEMO_LAY | {"age": 52, "profession": "trainer", "years_experience": 5.5})
+    text = client.get("/api/admin/export/demographics.csv", headers=AUTH).text.lstrip("﻿")
+    row = next(r for r in csv.DictReader(io.StringIO(text)) if r["participant_id"] == pid)
+    assert (row["age_range"], row["years_range"], row["group"]) == ("45-54", "3-5", "professional")
+    assert "age" not in row and "years_experience" not in row
+
+
+def test_range_edges():
+    assert [age_range(a) for a in (18, 24, 25, 64, 65, 99)] == ["18-24", "18-24", "25-34", "55-64", "65+", "65+"]
+    assert [years_range(y) for y in (0, 2.9, 3, 5.9, 6, 20.9, 21)] == [
+        "none", "under_3", "3-5", "3-5", "6-10", "11-20", "21+"]
+
+
+def test_old_database_is_upgraded_to_ranges(tmp_path):
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.execute("""CREATE TABLE demographics (participant_id VARCHAR(32) PRIMARY KEY, age INTEGER NOT NULL,
+        gender VARCHAR(16) NOT NULL, dog_owner VARCHAR(16) NOT NULL, profession VARCHAR(32) NOT NULL,
+        years_experience FLOAT, "group" VARCHAR(16) NOT NULL, vision_corrected VARCHAR(16), country VARCHAR(64))""")
+    con.execute("INSERT INTO demographics VALUES ('p1', 52, 'female', 'never', 'trainer', 4, 'professional', 'none', NULL)")
+    con.commit()
+    con.close()
+
+    Database(f"sqlite:///{path}").create_all()
+    Database(f"sqlite:///{path}").create_all()  # running again is harmless
+
+    con = sqlite3.connect(path)
+    cols = [r[1] for r in con.execute("PRAGMA table_info(demographics)")]
+    row = con.execute("SELECT age_range, years_range, profession FROM demographics").fetchone()
+    con.close()
+    assert "age" not in cols and "years_experience" not in cols
+    assert row == ("45-54", "3-5", "trainer")
+
+
+def test_access_log_with_ip_is_off(client):
+    assert logging.getLogger("uvicorn.access").disabled
 
 
 def test_export_disabled_without_token(tmp_path):

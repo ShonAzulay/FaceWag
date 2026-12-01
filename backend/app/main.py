@@ -5,6 +5,8 @@ Run locally:
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
@@ -32,6 +34,10 @@ CSP = "; ".join([
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # Uvicorn's access log prints every request with the client's IP address.
+    # The study promises not to keep IPs, so it is switched off here, whatever
+    # command starts the server. Errors are still logged.
+    logging.getLogger("uvicorn.access").disabled = True
     app = FastAPI(title="FaceWag experiment platform", docs_url="/api/docs", redoc_url=None)
     app.state.settings = settings
     app.state.db = Database(settings.database_url)

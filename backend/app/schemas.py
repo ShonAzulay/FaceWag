@@ -45,7 +45,13 @@ class ExperimentConfig(BaseModel):
 
 class SessionCreated(BaseModel):
     participant_id: str
+    # Shown to the participant once; the server keeps only its hash.
+    withdrawal_code: str
     config: ExperimentConfig
+
+
+class WithdrawByCodeIn(BaseModel):
+    code: str = Field(max_length=32)
 
 
 class ConsentIn(BaseModel):
