@@ -124,6 +124,19 @@ const STRINGS = {
     ineligibleNote: "תודה. לפי התשובות, אינכם בקבוצות שהמחקר מחפש, אבל אפשר להמשיך אם תרצו.",
     withdrawnTitle: "ההשתתפות הופסקה",
     withdrawnBody: "הנתונים שלכם נמחקו. המצלמה כבויה. תודה.",
+
+    progressLabel: "שלבי המחקר",
+    step_welcome: "פתיחה",
+    step_consent: "הסכמה",
+    step_about: "עליכם",
+    step_setup: "הכנה",
+    step_calibration: "כיול",
+    step_task: "ניסוי",
+    step_done: "סיום",
+    welcomeEyebrow: "מחקר אקדמי על רגשות של כלבים",
+    chipTime: "כ־20 דקות",
+    chipPrivate: "הווידאו לא יוצא מהמחשב",
+    aoiHint: "לחצו על האזורים בשרטוט או ברשימה",
   },
 
   en: {
@@ -248,6 +261,19 @@ const STRINGS = {
     ineligibleNote: "Thank you. Based on your answers you are not in the groups this study is looking for, but you may continue if you wish.",
     withdrawnTitle: "Participation stopped",
     withdrawnBody: "Your data has been deleted. The camera is off. Thank you.",
+
+    progressLabel: "Study steps",
+    step_welcome: "Welcome",
+    step_consent: "Consent",
+    step_about: "About you",
+    step_setup: "Setup",
+    step_calibration: "Calibration",
+    step_task: "Study",
+    step_done: "Done",
+    welcomeEyebrow: "An academic study of dog emotions",
+    chipTime: "About 20 minutes",
+    chipPrivate: "Video never leaves your computer",
+    aoiHint: "Click areas on the drawing or in the list",
   },
 };
 

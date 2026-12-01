@@ -61,7 +61,12 @@ export async function runCalibration(provider, calibPoints = CALIB_POINTS_9) {
   const points = shuffle(calibPoints);
   try {
     for (let i = 0; i < points.length; i++) {
-      label.textContent = t("calibProgress", { n: i + 1, total: points.length });
+      const fill = document.createElement("i");
+      fill.style.width = `${(i / points.length) * 100}%`;
+      const bar = document.createElement("span");
+      bar.className = "bar";
+      bar.append(fill);
+      label.replaceChildren(t("calibProgress", { n: i + 1, total: points.length }), bar);
       const [fx, fy] = points[i];
       const x = fx * innerWidth;
       const y = fy * innerHeight;
