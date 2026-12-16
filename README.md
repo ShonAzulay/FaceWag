@@ -83,8 +83,21 @@ curl -H "Authorization: Bearer $FACEWAG_ADMIN_TOKEN" http://localhost:8000/api/a
 | `trials` | Answer, confidence, self-reported AOIs, reaction time, ground truth, model prediction, outcome category (`both_correct`, `model_only_correct`, `human_only_correct`, `both_wrong`), quality flags |
 | `gaze` | Long format, one row per sample: time from image onset, screen px, image-normalized coordinates, AOI |
 | `events` | Full-screen exits, tab switches, camera errors |
+| `lab_runs` | Admin Lab: one row per accuracy run, with setup and scores |
+| `lab_points` | Admin Lab: one row per key press, with target, estimated gaze and error |
 
 `GET /api/admin/summary` shows recruitment progress per group.
+
+### Admin Lab: measuring gaze accuracy
+
+`/admin` is a Hebrew, researchers-only page that measures how accurate webcam gaze is on a given device. It needs `FACEWAG_ADMIN_TOKEN`. Its data lives in two tables of its own (`lab_runs`, `lab_points`), has no link to participants, and stays in the local database, which git ignores.
+
+One run: describe the device, screen, distance and lighting; camera check; the participants' calibration and 5-point check; then a grid of rectangles (5 x 4 by default) that light up one at a time in random order. Look at the dot in the lit rectangle and press SPACE or ENTER. Leaving full screen ends the run without saving it.
+
+- **Gaze estimate:** the mean of the samples in the 500 ms before the press (adjustable). A press is accepted only when the whole window lies at least 300 ms after the rectangle lit up. With fewer than 3 samples the press counts as a miss and is left out of the error averages.
+- **Centimetres and degrees:** gaze is measured in CSS pixels. The scale is the full-screen diagonal in CSS pixels divided by the screen size, so Windows display scaling is accounted for. A credit card held to the screen can replace it.
+- **Required AOI size:** the radius that contains 85% of the single gaze samples around their targets.
+- **Device comparison:** the mean of the run means with a 95% t-interval, per device and screen size. An estimate is marked stable with at least 3 runs and an interval within 0.5 degrees each side. Runs with `?gaze=mouse` are listed but left out.
 
 ### Running locally
 
@@ -131,8 +144,10 @@ Run the tests with `pytest`.
 ```
 backend/app/    FastAPI app: api.py (participant flow), export.py (researcher CSV),
                 metrics.py (accuracy/precision), design.py (stimulus order),
+                lab.py (Admin Lab),
                 stimuli.py (manifest + AOI mapping), models.py, schemas.py, config.py
-frontend/       index.html, css/, js/ (app.js flow, calibration.js, gaze.js providers, debug.js debug view, i18n.js texts)
+frontend/       index.html, css/, js/ (app.js flow, calibration.js, gaze.js providers, debug.js debug view, i18n.js texts),
+                admin/ with js/lab.js, js/lab-run.js and css/lab.css (Admin Lab)
 stimuli/        stimuli.json + images/
 scripts/        fetch_webgazer.py, make_placeholder_stimuli.py
 tests/          pytest suite
