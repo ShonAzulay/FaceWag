@@ -12,6 +12,7 @@ measured pixel density and the viewing distance.
 from __future__ import annotations
 
 import math
+import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -141,3 +142,131 @@ def trial_quality(
     if n and ratio < 0.5:
         flags.append("mostly_off_image")
     return TrialQuality(n, rate, ratio, flags)
+
+
+# --- Admin Lab ----------------------------------------------------------
+
+# Two-sided 95% t values for 1..30 degrees of freedom; 1.96 beyond that.
+T95 = (
+    12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+    2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+    2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042,
+)
+MIN_STABLE_RUNS = 3
+
+
+def px_per_cm_from_diagonal(width_px: float, height_px: float, inches: float) -> float:
+    """CSS px per cm, from the full-screen viewport and the screen diagonal.
+
+    Gaze is measured in CSS px. The full-screen viewport is the whole screen
+    in the same unit, so Windows display scaling (devicePixelRatio) and
+    browser zoom are already accounted for.
+    """
+    return math.hypot(width_px, height_px) / (inches * 2.54)
+
+
+@dataclass
+class LabPointResult:
+    n_samples: int
+    gaze_x: float | None
+    gaze_y: float | None
+    dx_px: float | None  # gaze minus target; positive = right of it
+    dy_px: float | None  # positive = below it
+    error_px: float | None
+    error_cm: float | None
+    error_deg: float | None
+    hit: bool
+    sample_distances_px: list[float]
+
+
+def lab_point(
+    target: tuple[float, float],
+    rect_size: tuple[float, float],
+    samples: Sequence[Sample],
+    window_ms: float,
+    px_per_cm: float,
+    distance_cm: float,
+) -> LabPointResult:
+    """Score one key press. Sample times are relative to the press (0 = press).
+
+    Only the window before the press counts: the eyes may move on right after.
+    """
+    used = [s for s in samples if -window_ms <= s[0] <= 0]
+    q = point_quality(*target, used)
+    if not q.valid:
+        return LabPointResult(q.n_samples, None, None, None, None, None, None, None, False, [])
+    dx, dy = q.mean_x - target[0], q.mean_y - target[1]
+    return LabPointResult(
+        n_samples=q.n_samples,
+        gaze_x=q.mean_x,
+        gaze_y=q.mean_y,
+        dx_px=dx,
+        dy_px=dy,
+        error_px=q.accuracy_px,
+        error_cm=q.accuracy_px / px_per_cm,
+        error_deg=px_to_deg(q.accuracy_px, px_per_cm, distance_cm),
+        hit=abs(dx) <= rect_size[0] / 2 and abs(dy) <= rect_size[1] / 2,
+        sample_distances_px=[math.hypot(s[1] - target[0], s[2] - target[1]) for s in used],
+    )
+
+
+def radius_containing(distances: Sequence[float], share: float) -> float | None:
+    """Smallest radius that contains at least ``share`` of the distances."""
+    if not distances:
+        return None
+    return sorted(distances)[math.ceil(share * len(distances)) - 1]
+
+
+@dataclass
+class LabSummary:
+    n_points: int
+    n_valid: int
+    hit_rate: float
+    mean_error_cm: float | None
+    median_error_cm: float | None
+    mean_error_deg: float | None
+    median_error_deg: float | None
+    # Radius around the target that holds 85% of the single gaze samples.
+    aoi85_cm: float | None
+
+
+def lab_summary(points: Sequence[LabPointResult], px_per_cm: float) -> LabSummary:
+    valid = [p for p in points if p.error_px is not None]
+    cm, deg = [p.error_cm for p in valid], [p.error_deg for p in valid]
+    radius_px = radius_containing([d for p in valid for d in p.sample_distances_px], 0.85)
+    return LabSummary(
+        n_points=len(points),
+        n_valid=len(valid),
+        hit_rate=sum(p.hit for p in points) / len(points),
+        mean_error_cm=statistics.fmean(cm) if cm else None,
+        median_error_cm=statistics.median(cm) if cm else None,
+        mean_error_deg=statistics.fmean(deg) if deg else None,
+        median_error_deg=statistics.median(deg) if deg else None,
+        aoi85_cm=None if radius_px is None else radius_px / px_per_cm,
+    )
+
+
+@dataclass
+class Stability:
+    n: int
+    mean: float
+    half_width: float | None  # of the 95% confidence interval; None for one run
+    stable: bool
+    runs_needed: int  # more runs, assuming the spread so far stays the same
+
+
+def stability(values: Sequence[float], target: float) -> Stability:
+    """95% confidence interval of the mean over runs, and runs still needed
+    until it is at most ``target`` on each side."""
+
+    def half_width(n: int) -> float:
+        return (T95[n - 2] if n - 2 < len(T95) else 1.96) * sd / math.sqrt(n)
+
+    n, mean = len(values), statistics.fmean(values)
+    if n < 2:
+        return Stability(n, mean, None, False, MIN_STABLE_RUNS - n)
+    sd = statistics.stdev(values)
+    total = max(n, MIN_STABLE_RUNS)
+    while half_width(total) > target:
+        total += 1
+    return Stability(n, mean, half_width(n), total == n, total - n)
