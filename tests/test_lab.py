@@ -50,6 +50,11 @@ def test_lab_needs_the_admin_token(client, headers, status):
     assert client.post(RUNS, json=run_body(), headers=headers).status_code == status
 
 
+def test_admin_page_is_served(client):
+    r = client.get("/admin")
+    assert r.status_code == 200 and "/js/lab.js" in r.text
+
+
 def test_run_is_scored_with_display_scaling(client):
     run = add_run(client, offset_px=60)
     # 24" 16:9 is 53.13 cm wide and 1536 CSS px, so 60 px is 2.075 cm.
