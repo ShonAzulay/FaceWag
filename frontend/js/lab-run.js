@@ -9,6 +9,7 @@ import { createProvider } from "./gaze.js";
 const SETTLE_MS = 300;
 const FACE_MS = 1500;
 const GAP_PX = 12;
+const CORRECTION_GRID = 3; // rows and columns; also in backend/app/lab.py
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -126,14 +127,23 @@ export async function measure({ providerName, pxPerCm, cols, rows, windowMs, set
   await message("בדיקה קצרה", ["עכשיו רק מסתכלים על כל נקודה, בלי ללחוץ."], () => sleep(2500));
   const validation = await runValidation(provider, "validation");
 
-  await message("מבחן המלבנים", [
+  // Used only to fit the bias correction, never scored.
+  await message("שלב התיקון", [
+    "9 מלבנים, שמהם המערכת לומדת את ההסטה שלך. הם לא נכנסים לציון.",
     "בכל פעם יידלק מלבן אחד. הסתכל על הנקודה שבמרכז שלו ולחץ על רווח או Enter.",
     "חכה שהנקודה תתמלא. לחיצה לפני כן לא נספרת.",
     "הנח כבר עכשיו את האצבע על המקש, כדי שלא תצטרך להסתכל על המקלדת.",
     "להתחלה: רווח או Enter",
   ], () => keyPress());
+  const correction = await runGrid(provider, CORRECTION_GRID, CORRECTION_GRID, windowMs);
+
+  await message("מבחן המלבנים", [
+    `עכשיו המבחן עצמו, באותה שיטה: ${cols * rows} מלבנים.`,
+    "נסה לא להזיז את הראש מאז השלב הקודם.",
+    "להתחלה: רווח או Enter",
+  ], () => keyPress());
   const viewport = { viewport_width: innerWidth, viewport_height: innerHeight, device_pixel_ratio: devicePixelRatio };
   const points = await runGrid(provider, cols, rows, windowMs);
   provider.stop();
-  return { ...viewport, gaze_provider: provider.name, calibration_points: dots.length, validation, points };
+  return { ...viewport, gaze_provider: provider.name, calibration_points: dots.length, validation, correction_points: correction, points };
 }

@@ -260,26 +260,28 @@ async function run(details, cardPxPerCm) {
 
 const heatStep = (deg) => HEAT_LIMITS.filter((limit) => deg >= limit).length;
 
-function heatmap(run) {
+// `view` is "" for raw gaze or "corrected_" for gaze after the bias correction.
+function heatmap(run, view) {
   const { viewport_width: W, viewport_height: H } = run;
   const unit = W / 100; // marks keep their size whatever the screen is
   const cells = [];
   const arrows = [];
   const labels = []; // drawn last, in the corner, so arrows do not hide them
   for (const p of run.points) {
-    const lost = p.error_deg === null;
+    const [deg, cm, hit] = [p[`${view}error_deg`], p[`${view}error_cm`], p[`${view}hit`]];
+    const lost = deg === null;
     const place = `שורה ${p.row + 1}, עמודה ${p.col + 1}`;
     const label = lost ? `${place}: לא נקלט מבט`
-      : `${place}: ${num(p.error_deg)} מעלות, ${num(p.error_cm)} ס״מ, ${p.hit ? "בתוך המלבן" : "מחוץ למלבן"}`;
-    cells.push(s("g", { class: lost ? "heat lost" : `heat heat-${heatStep(p.error_deg)}`, tabindex: 0, "aria-label": label },
+      : `${place}: ${num(deg)} מעלות, ${num(cm)} ס״מ, ${hit ? "בתוך המלבן" : "מחוץ למלבן"}`;
+    cells.push(s("g", { class: lost ? "heat lost" : `heat heat-${heatStep(deg)}`, tabindex: 0, "aria-label": label },
       s("title", {}, label),
       s("rect", { x: p.target_x - p.width / 2, y: p.target_y - p.height / 2, width: p.width, height: p.height, rx: unit / 2 })));
     labels.push(s("text", {
       x: p.target_x - p.width / 2 + unit, y: p.target_y - p.height / 2 + unit * 2.3, "font-size": unit * 1.8,
-      class: lost ? "lost" : heatStep(p.error_deg) > 2 ? "high" : null,
-    }, lost ? "אין" : `${num(p.error_deg)}°`));
+      class: lost ? "lost" : heatStep(deg) > 2 ? "high" : null,
+    }, lost ? "אין" : `${num(deg)}°`));
     if (lost) continue;
-    const line = { x1: p.target_x, y1: p.target_y, x2: p.gaze_x, y2: p.gaze_y };
+    const line = { x1: p.target_x, y1: p.target_y, x2: p[`${view}gaze_x`], y2: p[`${view}gaze_y`] };
     arrows.push(s("line", { ...line, class: "arrow-halo", "stroke-width": unit * 0.7 }),
       s("line", { ...line, class: "arrow", "stroke-width": unit * 0.3, "marker-end": "url(#tip)" }));
   }
@@ -295,14 +297,50 @@ function heatLegend() {
       h("span", {}, h("i", { class: `swatch heat-${i}` }), l))));
 }
 
-function tile(label, value, sub) {
-  return h("div", { class: "stat" }, h("div", { class: "stat-label" }, label), h("div", { class: "stat-value" }, ltr(value)), h("div", { class: "stat-sub" }, sub));
+const FALLBACK_REASONS = {
+  too_few_points: "במלבני התיקון לא נקלט מספיק מבט",
+  degenerate: "נקודות המבט בשלב התיקון היו צמודות או על קו אחד",
+  extreme: "התיקון שיצא קיצוני מדי ולא אמין",
+};
+
+// One number, or the same number before and after the correction.
+function tile(label, values) {
+  return h("div", { class: "stat" }, h("div", { class: "stat-label" }, label),
+    h("div", { class: "stat-pair" }, values.map(([value, sub], i) => h("div", {},
+      values.length > 1 && h("div", { class: "stat-when" }, i ? "אחרי תיקון" : "לפני תיקון"),
+      h("div", { class: "stat-value" }, ltr(value)), h("div", { class: "stat-sub" }, sub)))));
+}
+
+function correctionNote(run) {
+  if (!run.correction_status) return h("p", { class: "hint" }, "ההרצה הזאת נעשתה לפני שנוסף שלב התיקון.");
+  if (run.correction_status !== "ok") {
+    return errorBox(`התיקון לא הופעל: ${FALLBACK_REASONS[run.correction_status]}. לכן התוצאות לפני ואחרי זהות.`);
+  }
+  const [a, , , , e] = run.correction_coefficients;
+  return h("p", { class: "hint" }, `התיקון חושב מ־${run.correction_n_valid} מתוך 9 מלבנים נפרדים. מתיחה לרוחב: `, ltr(`x${num(a, 2)}`),
+    ", לגובה: ", ltr(`x${num(e, 2)}`), ". מעל 1 פירושו שהמבט הנמדד היה מכווץ.");
+}
+
+// The heatmap and the weakest place, for raw or corrected gaze.
+function heatView(run, view) {
+  const key = `${view}error_deg`;
+  const worst = run.points.filter((p) => p[key] !== null).sort((a, b) => b[key] - a[key])[0];
+  return [
+    worst && h("p", {}, `המקום החלש ביותר: שורה ${worst.row + 1} מלמעלה, עמודה ${worst.col + 1} משמאל. השגיאה שם ${num(worst[key])} מעלות.`),
+    heatmap(run, view),
+  ].filter(Boolean);
 }
 
 function results(run) {
-  const worst = run.points.filter((p) => p.error_deg !== null).sort((a, b) => b.error_deg - a.error_deg)[0];
+  const views = run.correction_status ? ["", "corrected_"] : [""];
   const lost = run.n_points - run.n_valid;
   const unit = (v, u) => (v === null ? "-" : `${num(v)}${u}`);
+  const each = (make) => views.map((v) => make((key) => run[v + key], v));
+  const heat = h("div", {}, heatView(run, views.at(-1)));
+  const toggle = views.length > 1 && h("div", { class: "options", role: "radiogroup", "aria-label": "איזה מבט להציג במפה" },
+    [["", "לפני תיקון"], ["corrected_", "אחרי תיקון"]].map(([value, label]) => h("label", { class: "option" },
+      h("input", { type: "radio", name: "view", value, checked: value !== "", onchange: () => heat.replaceChildren(...heatView(run, value)) }), label)));
+  const yes = (hit) => (hit ? "כן" : "לא");
   show(
     h("section", { class: "card wide" },
       h("h1", {}, `תוצאות: ${run.device}`),
@@ -310,21 +348,23 @@ function results(run) {
         " · ", ltr(run.browser), ` · מרחק ${run.distance_cm} ס״מ · ${LIGHTING[run.lighting]} · מלבנים: `, ltr(`${run.grid_cols} x ${run.grid_rows}`),
         run.gaze_provider === "mouse" && " · מצב עכבר"),
       h("div", { class: "stats" },
-        tile("פגיעה בתוך המלבן", percent(run.hit_rate), `${run.points.filter((p) => p.hit).length} מתוך ${run.n_points}`),
-        tile("שגיאה ממוצעת", unit(run.mean_error_deg, "°"), `${num(run.mean_error_cm)} ס״מ`),
-        tile("שגיאה חציונית", unit(run.median_error_deg, "°"), `${num(run.median_error_cm)} ס״מ`),
-        tile("גודל אזור נדרש", unit(run.aoi85_cm, " cm"), "הרדיוס שמכיל 85% מדגימות המבט")),
-      h("p", { class: "hint" }, `בדיקת 5 הנקודות: ${num(run.validation_deg)} מעלות · ${Math.round(run.sampling_hz)} דגימות בשנייה`,
+        tile("פגיעה בתוך המלבן", each((get, v) => [percent(get("hit_rate")), `${run.points.filter((p) => p[`${v}hit`]).length} מתוך ${run.n_points}`])),
+        tile("שגיאה ממוצעת", each((get) => [unit(get("mean_error_deg"), "°"), `${num(get("mean_error_cm"))} ס״מ`])),
+        tile("שגיאה חציונית", each((get) => [unit(get("median_error_deg"), "°"), `${num(get("median_error_cm"))} ס״מ`])),
+        tile("גודל אזור נדרש", each((get) => [unit(get("aoi85_cm"), " cm"), "רדיוס ל־85% מהדגימות"]))),
+      correctionNote(run),
+      h("p", { class: "hint" }, `בדיקת 5 הנקודות, לפני תיקון: ${num(run.validation_deg)} מעלות · ${Math.round(run.sampling_hz)} דגימות בשנייה`,
         ` · קנה המידה ${run.px_per_cm_source === "card" ? "נמדד עם כרטיס" : "חושב מגודל המסך"}`),
       lost > 0 && errorBox(`לחיצות שבהן לא נקלט מבט: ${lost}. הן נספרות כהחטאה, אבל לא נכנסות לחישוב השגיאה.`)),
     h("section", { class: "card wide" },
       h("h2", {}, "איפה המדידה טובה ואיפה לא"),
-      worst && h("p", {}, `המקום החלש ביותר: שורה ${worst.row + 1} מלמעלה, עמודה ${worst.col + 1} משמאל. השגיאה שם ${num(worst.error_deg)} מעלות.`),
-      heatmap(run), heatLegend(),
+      toggle, heat, heatLegend(),
       h("p", { class: "hint" }, "כל חץ יוצא ממרכז המלבן אל המקום שבו המערכת חשבה שהסתכלת. אם כל החצים פונים לאותו כיוון, יש הסטה קבועה."),
       h("details", {}, h("summary", {}, "כל הלחיצות בטבלה"),
-        table(["סדר", "שורה", "עמודה משמאל", "שגיאה בפיקסלים", "ס״מ", "מעלות", "בתוך המלבן", "דגימות"], run.points.map((p) =>
-          [p.order_index + 1, p.row + 1, p.col + 1, num(p.error_px, 0), num(p.error_cm, 2), num(p.error_deg, 2), p.hit ? "כן" : "לא", p.n_samples].map(String))))),
+        table(["סדר", "שורה", "עמודה משמאל", "שגיאה בפיקסלים", "ס״מ", "מעלות", "בתוך המלבן",
+          ...(views.length > 1 ? ["מעלות אחרי תיקון", "בתוך המלבן אחרי תיקון"] : []), "דגימות"], run.points.map((p) =>
+          [p.order_index + 1, p.row + 1, p.col + 1, num(p.error_px, 0), num(p.error_cm, 2), num(p.error_deg, 2), yes(p.hit),
+            ...(views.length > 1 ? [num(p.corrected_error_deg, 2), yes(p.corrected_hit)] : []), p.n_samples].map(String))))),
     h("div", { class: "lab-head" }, h("a", { class: "link", href: "#" }, "לכל ההרצות"), h("a", { class: "primary", href: "#new" }, "הרצה נוספת")));
 }
 
@@ -361,6 +401,28 @@ function comparison(devices) {
       h("div", { class: "compare-plot", dir: "ltr" }, ticks.map((t) => h("span", { style: `left:${x(t)}` }, `${t}°`))), h("div")));
 }
 
+// Average effect of the bias correction per device. "←" reads right to left: before ← after.
+function correctionSection(devices) {
+  const rows = devices.filter((d) => d.correction);
+  const change = (before, after) => [ltr(before), " ← ", ltr(after)];
+  return h("section", { class: "card wide" },
+    h("h2", {}, "השפעת התיקון"),
+    !rows.length ? h("p", {}, "עוד אין הרצות עם שלב התיקון.") : [
+      h("p", { class: "hint" }, "ממוצע על פני ההרצות שכללו את שלב התיקון. משמאל לחץ: אחרי התיקון."),
+      table(["מכשיר", "הרצות", "שיפור בשגיאה", "רווח סמך 95%", "שגיאה ממוצעת", "פגיעה", "אזור נדרש (רדיוס)"], rows.map((d) => {
+        const c = d.correction;
+        return [
+          deviceName(d), c.n_fallback ? `${c.n_runs}, מהן ${c.n_fallback} שבהן התיקון נפסל` : String(c.n_runs),
+          ltr(`${num(c.improvement_deg, 2)}°`), c.ci_half_width_deg === null ? "-" : ltr(`± ${num(c.ci_half_width_deg, 2)}°`),
+          change(`${num(c.mean_error_deg, 2)}°`, `${num(c.corrected_mean_error_deg, 2)}°`),
+          change(percent(c.hit_rate), percent(c.corrected_hit_rate)),
+          change(`${num(c.aoi85_cm)} cm`, `${num(c.corrected_aoi85_cm)} cm`),
+        ];
+      })),
+      h("p", { class: "hint" }, "שיפור חיובי פירושו שהשגיאה קטנה. אם רווח הסמך גדול מהשיפור עצמו, עוד אי אפשר לדעת שהתיקון באמת עוזר. הרצה שבה התיקון נפסל נספרת כשיפור אפס."),
+    ]);
+}
+
 async function download(name) {
   const url = URL.createObjectURL(await (await api(`export/${name}.csv`)).blob());
   h("a", { href: url, download: `facewag_${name}.csv` }).click();
@@ -383,7 +445,7 @@ function dashboard({ runs: allRuns, devices: allDevices, stable_within_deg: limi
       h("section", { class: "card wide" },
         h("h2", {}, "השוואת מכשירים"),
         !devices.length ? h("p", {}, "אין הרצות מצלמה שמתאימות לסינון.") : [
-          h("p", { class: "hint" }, "שגיאה ממוצעת במעלות, עם רווח סמך של 95%. נמוך יותר זה טוב יותר."),
+          h("p", { class: "hint" }, "שגיאה ממוצעת במעלות לפני תיקון, עם רווח סמך של 95%. נמוך יותר זה טוב יותר."),
           comparison(devices),
           table(["מכשיר", "הרצות", "שגיאה ממוצעת", "רווח סמך 95%", "ס״מ", "פגיעה", "אזור נדרש (רדיוס)", "כמה עוד צריך"], devices.map((d) => [
             deviceName(d), String(d.n_runs), ltr(`${num(d.mean_error_deg, 2)}°`),
@@ -392,13 +454,16 @@ function dashboard({ runs: allRuns, devices: allDevices, stable_within_deg: limi
           ])),
           h("p", { class: "hint" }, `הערכה נחשבת יציבה כשיש לפחות 3 הרצות ורווח הסמך הוא עד ${limit} מעלות לכל כיוון. היא מתארת רק את מי שנבדק. אחוז הפגיעה תלוי גם בגודל המלבנים.`),
         ]),
+      correctionSection(devices),
       h("section", { class: "card wide" },
         h("h2", {}, `כל ההרצות (${runs.length})`),
-        table(["מתי", "מכשיר", "רזולוציה", "דפדפן", "מרחק", "תאורה", "מלבנים", "פגיעה", "ממוצע", "חציון", "אזור נדרש", "תוצאות"], runs.map((r) => [
-          when(r.created_at), [...deviceName(r), r.gaze_provider === "mouse" && h("span", { class: "tag" }, "עכבר")].filter(Boolean),
+        h("p", { class: "hint" }, "לחיצה על התאריך פותחת את התוצאות."),
+        table(["מתי", "מכשיר", "רזולוציה", "דפדפן", "מרחק", "תאורה", "מלבנים", "פגיעה", "ממוצע", "חציון", "אזור נדרש", "אחרי תיקון"], runs.map((r) => [
+          h("a", { href: `#run=${r.id}` }, when(r.created_at)), [...deviceName(r), r.gaze_provider === "mouse" && h("span", { class: "tag" }, "עכבר")].filter(Boolean),
           ltr(`${r.resolution_width} x ${r.resolution_height}`), ltr(r.browser), `${r.distance_cm} ס״מ`, LIGHTING[r.lighting],
           ltr(`${r.grid_cols} x ${r.grid_rows}`), percent(r.hit_rate), ltr(`${num(r.mean_error_deg)}° / ${num(r.mean_error_cm)} cm`),
-          ltr(`${num(r.median_error_deg)}° / ${num(r.median_error_cm)} cm`), ltr(`${num(r.aoi85_cm)} cm`), h("a", { href: `#run=${r.id}` }, "פתיחה"),
+          ltr(`${num(r.median_error_deg)}° / ${num(r.median_error_cm)} cm`), ltr(`${num(r.aoi85_cm)} cm`),
+          !r.correction_status ? "-" : r.correction_status !== "ok" ? "נפסל" : ltr(`${num(r.corrected_mean_error_deg)}° / ${percent(r.corrected_hit_rate)}`),
         ]))));
   };
   show(

@@ -90,10 +90,14 @@ body.lab-running.camera-check #webgazerVideoContainer { top: 111px !important; t
 
 /* ------------------------------------------------------------ results */
 
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 18px 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 18px 0; }
 .stat { background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px; }
-.stat-label, .stat-sub { color: var(--muted); font-size: 0.88rem; }
-.stat-value { font-size: 2rem; font-weight: 800; line-height: 1.3; }
+.stat-label { font-weight: 600; }
+.stat-sub, .stat-when { color: var(--muted); font-size: 0.85rem; }
+.stat-pair { display: flex; gap: 12px; margin-top: 6px; }
+.stat-pair > div { flex: 1; }
+.stat-pair > div + div { border-inline-start: 1px solid var(--line); padding-inline-start: 12px; }
+.stat-value { font-size: 1.7rem; white-space: nowrap; font-weight: 800; line-height: 1.3; }
 
 .heat-0 { fill: var(--heat-0); background: var(--heat-0); }
 .heat-1 { fill: var(--heat-1); background: var(--heat-1); }
@@ -101,6 +105,7 @@ body.lab-running.camera-check #webgazerVideoContainer { top: 111px !important; t
 .heat-3 { fill: var(--heat-3); background: var(--heat-3); }
 .heat-4 { fill: var(--heat-4); background: var(--heat-4); }
 .heat-5 { fill: var(--heat-5); background: var(--heat-5); }
+.card .options:has([name="view"]) { margin-bottom: 14px; }
 .heatmap { display: block; width: 100%; height: auto; direction: ltr; }
 .heat rect { stroke: var(--panel); stroke-width: 2; }
 .heatmap text { fill: var(--heat-ink-low); font-weight: 600; pointer-events: none; }
@@ -123,7 +128,7 @@ body.lab-running.camera-check #webgazerVideoContainer { top: 111px !important; t
 
 .table-wrap { overflow-x: auto; margin: 14px 0; }
 .lab table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-.lab th, .lab td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; }
+.lab th, .lab td { padding: 8px 7px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; }
 .lab th { color: var(--muted); font-weight: 600; }
 .tag {
   display: inline-block;
