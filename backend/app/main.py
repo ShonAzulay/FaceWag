@@ -10,7 +10,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
-from . import api, export
+from . import api, export, lab
 from .config import Settings, get_settings
 from .db import Database
 from .stimuli import load_stimulus_set
@@ -57,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(api.router)
     app.include_router(export.router)
+    app.include_router(lab.router)
     # Only the images folder is public; stimuli.json (labels) is never served.
     app.mount("/stimuli/images", StaticFiles(directory=settings.stimuli_dir / "images"), name="stimuli")
     app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")

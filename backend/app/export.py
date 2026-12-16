@@ -8,6 +8,8 @@ Tables:
     gaze           long format, one row per gaze sample, with image-normalized
                    coordinates and the AOI the sample falls in
     events         session events (fullscreen exits, tab switches, ...)
+    lab_runs       one row per accuracy test from /admin (not participant data)
+    lab_points     one row per key press in those tests (no raw samples)
 """
 from __future__ import annotations
 
@@ -23,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from .api import get_db, get_settings, get_stimuli
 from .config import Settings
-from .models import Calibration, Demographics, Event, Participant, Trial
+from .models import Calibration, Demographics, Event, LabPoint, LabRun, Participant, Trial
 from .stimuli import AOI_NAMES, StimulusSet, aoi_of
 
 router = APIRouter(prefix="/api/admin")
@@ -169,7 +171,18 @@ def events_rows(db: Session):
     return header, rows()
 
 
-TABLES = ("participants", "demographics", "validations", "trials", "gaze", "events")
+def lab_rows(db: Session, model: type[LabRun] | type[LabPoint]):
+    header = [c.key for c in model.__table__.columns if c.key != "samples"]
+
+    def rows():
+        for row in db.scalars(select(model).order_by(model.id)):
+            values = [getattr(row, k) for k in header]
+            yield ["" if v is None else _iso(v) if k == "created_at" else v for k, v in zip(header, values)]
+
+    return header, rows()
+
+
+TABLES = ("participants", "demographics", "validations", "trials", "gaze", "events", "lab_runs", "lab_points")
 
 
 @router.get("/export/{table}.csv", dependencies=[Depends(require_admin)])
@@ -181,6 +194,8 @@ def export(table: str, db: Session = Depends(get_db), stim: StimulusSet = Depend
         "trials": lambda: trials_rows(db, stim),
         "gaze": lambda: gaze_rows(db, stim),
         "events": lambda: events_rows(db),
+        "lab_runs": lambda: lab_rows(db, LabRun),
+        "lab_points": lambda: lab_rows(db, LabPoint),
     }
     if table not in builders:
         raise HTTPException(404, f"unknown table; choose from {', '.join(TABLES)}")

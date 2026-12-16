@@ -170,3 +170,71 @@ class Event(Base):
     type: Mapped[str] = mapped_column(String(32))
     trial_index: Mapped[int | None] = mapped_column(Integer)
     data: Mapped[dict | None] = mapped_column(JSON)
+
+
+class LabRun(Base):
+    """One gaze accuracy test from /admin. Not linked to any participant."""
+
+    __tablename__ = "lab_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    # Setup
+    device: Mapped[str] = mapped_column(String(64))
+    screen_inches: Mapped[float] = mapped_column(Float)
+    resolution_width: Mapped[int] = mapped_column(Integer)  # physical px
+    resolution_height: Mapped[int] = mapped_column(Integer)
+    device_pixel_ratio: Mapped[float] = mapped_column(Float)
+    viewport_width: Mapped[float] = mapped_column(Float)  # CSS px, full screen
+    viewport_height: Mapped[float] = mapped_column(Float)
+    browser: Mapped[str] = mapped_column(String(64))
+    distance_cm: Mapped[float] = mapped_column(Float)
+    lighting: Mapped[str] = mapped_column(String(16))  # day | night | lamp
+    gaze_provider: Mapped[str] = mapped_column(String(32))  # webgazer | mouse
+    px_per_cm: Mapped[float] = mapped_column(Float)  # CSS px
+    px_per_cm_source: Mapped[str] = mapped_column(String(16))  # screen_size | card
+    calibration_points: Mapped[int] = mapped_column(Integer)
+    grid_cols: Mapped[int] = mapped_column(Integer)
+    grid_rows: Mapped[int] = mapped_column(Integer)
+    window_ms: Mapped[float] = mapped_column(Float)
+
+    # Results
+    validation_deg: Mapped[float | None] = mapped_column(Float)  # the participants' 5-point check
+    sampling_hz: Mapped[float] = mapped_column(Float)
+    n_points: Mapped[int] = mapped_column(Integer)
+    n_valid: Mapped[int] = mapped_column(Integer)
+    hit_rate: Mapped[float] = mapped_column(Float)
+    mean_error_cm: Mapped[float | None] = mapped_column(Float)
+    median_error_cm: Mapped[float | None] = mapped_column(Float)
+    mean_error_deg: Mapped[float | None] = mapped_column(Float)
+    median_error_deg: Mapped[float | None] = mapped_column(Float)
+    aoi85_cm: Mapped[float | None] = mapped_column(Float)
+
+    points: Mapped[list[LabPoint]] = relationship(order_by="LabPoint.order_index")
+
+
+class LabPoint(Base):
+    """One key press in a lab run. Positions are viewport CSS px."""
+
+    __tablename__ = "lab_points"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("lab_runs.id"), index=True)
+    order_index: Mapped[int] = mapped_column(Integer)  # order shown
+    row: Mapped[int] = mapped_column(Integer)
+    col: Mapped[int] = mapped_column(Integer)
+    target_x: Mapped[float] = mapped_column(Float)
+    target_y: Mapped[float] = mapped_column(Float)
+    width: Mapped[float] = mapped_column(Float)
+    height: Mapped[float] = mapped_column(Float)
+    gaze_x: Mapped[float | None] = mapped_column(Float)
+    gaze_y: Mapped[float | None] = mapped_column(Float)
+    dx_px: Mapped[float | None] = mapped_column(Float)
+    dy_px: Mapped[float | None] = mapped_column(Float)
+    error_px: Mapped[float | None] = mapped_column(Float)
+    error_cm: Mapped[float | None] = mapped_column(Float)
+    error_deg: Mapped[float | None] = mapped_column(Float)
+    hit: Mapped[bool] = mapped_column(Boolean)
+    n_samples: Mapped[int] = mapped_column(Integer)  # inside the window
+    samples: Mapped[list] = mapped_column(JSON)  # all since shown: [t_ms from press, x_px, y_px]
