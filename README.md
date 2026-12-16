@@ -92,12 +92,13 @@ curl -H "Authorization: Bearer $FACEWAG_ADMIN_TOKEN" http://localhost:8000/api/a
 
 `/admin` is a Hebrew, researchers-only page that measures how accurate webcam gaze is on a given device. It needs `FACEWAG_ADMIN_TOKEN`. Its data lives in two tables of its own (`lab_runs`, `lab_points`), has no link to participants, and stays in the local database, which git ignores.
 
-One run: describe the device, screen, distance and lighting; camera check; the participants' calibration and 5-point check; then a grid of rectangles (5 x 4 by default) that light up one at a time in random order. Look at the dot in the lit rectangle and press SPACE or ENTER. Leaving full screen ends the run without saving it.
+One run: describe the device, screen, distance and lighting; camera check; the participants' calibration and 5-point check; a 3 x 3 correction grid; then the test, a grid of rectangles (5 x 4 by default). Rectangles light up one at a time in random order. Look at the dot in the lit rectangle and press SPACE or ENTER. Leaving full screen ends the run without saving it.
 
 - **Gaze estimate:** the mean of the samples in the 500 ms before the press (adjustable). A press is accepted only when the whole window lies at least 300 ms after the rectangle lit up. With fewer than 3 samples the press counts as a miss and is left out of the error averages.
+- **Bias correction:** the 9 correction rectangles are used only to fit an affine map from estimated gaze to true position (least squares), and are never scored. Every test press is scored on raw and on corrected gaze (`corrected_*` columns). The correction is rejected, and corrected results equal raw ones, with fewer than 6 valid points (`too_few_points`), gaze at one spot or along one line (`degenerate`), or a scale outside 0.5-2 or a cross term above 0.5 (`extreme`). The reason is saved in `correction_status` and logged. The participant flow does not use the correction.
 - **Centimetres and degrees:** gaze is measured in CSS pixels. The scale is the full-screen diagonal in CSS pixels divided by the screen size, so Windows display scaling is accounted for. A credit card held to the screen can replace it.
 - **Required AOI size:** the radius that contains 85% of the single gaze samples around their targets.
-- **Device comparison:** the mean of the run means with a 95% t-interval, per device and screen size. An estimate is marked stable with at least 3 runs and an interval within 0.5 degrees each side. Runs with `?gaze=mouse` are listed but left out.
+- **Device comparison:** the mean of the run means with a 95% t-interval, per device and screen size. An estimate is marked stable with at least 3 runs and an interval within 0.5 degrees each side. Runs with `?gaze=mouse` are listed but left out. The effect of the correction is the mean per-run drop in error; rejected corrections count as no change.
 
 ### Running locally
 
