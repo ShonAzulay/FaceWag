@@ -3,7 +3,7 @@ import math
 import pytest
 
 from backend.app.metrics import (
-    evaluate_validation, lab_point, lab_summary, point_quality, px_per_cm_from_diagonal, px_to_deg, radius_containing,
+    evaluate_validation, fit_correction, lab_point, lab_summary, point_quality, px_per_cm_from_diagonal, px_to_deg, radius_containing,
     sampling_rate_hz, stability, trial_quality,
 )
 from tests.conftest import samples_at
@@ -149,3 +149,66 @@ def test_stability_needs_three_runs_even_if_identical():
 def test_stability_with_many_runs_uses_normal_limit():
     s = stability([1.0, 3.0] * 100, target=0.5)
     assert s.half_width == pytest.approx(1.96 * 1.0025 / math.sqrt(200), abs=0.001)
+
+
+# 3 x 3 correction grid on a 1280 x 800 viewport.
+GRID_3X3 = [(x, y) for y in (133, 400, 667) for x in (213, 640, 1067)]
+
+
+def _distorted(a, b, c, d, e, f, targets=GRID_3X3):
+    """Gaze that the correction (a..f) maps exactly back onto the targets."""
+    det = a * e - b * d
+    pairs = []
+    for tx, ty in targets:
+        u, v = tx - c, ty - f
+        pairs.append((((e * u - b * v) / det, (a * v - d * u) / det), (tx, ty)))
+    return pairs
+
+
+@pytest.mark.parametrize("known", [
+    (1, 0, 0, 0, 1, 0),  # nothing to correct
+    (1, 0, -80, 0, 1, 45),  # shift only
+    (1.1, 0, 20, 0, 1.6, -210),  # vertical compression toward the centre
+    (0.95, 0.08, -30, -0.1, 1.3, 12),  # all of it, with shear
+])
+def test_correction_recovers_a_known_distortion(known):
+    fit = fit_correction(_distorted(*known))
+    assert fit.status == "ok" and fit.n_valid == 9
+    assert fit.coefficients == pytest.approx(known, abs=1e-6)
+    for (gx, gy), target in _distorted(*known, targets=[(128, 100), (1152, 700)]):  # not used in the fit
+        [[t, x, y]] = fit.apply([[-5, gx, gy]])
+        assert t == -5 and (x, y) == pytest.approx(target, abs=1e-6)
+
+
+def test_correction_is_the_least_squares_fit():
+    pairs = _distorted(1, 0, 0, 0, 1, 0)
+    noisy = [((gx + (30 if i % 2 else -24), gy), target) for i, ((gx, gy), target) in enumerate(pairs)]
+    a, b, c, *_ = fit_correction(noisy).coefficients
+    # At the minimum the residuals are orthogonal to x, y and 1.
+    residuals = [tx - (a * gx + b * gy + c) for (gx, gy), (tx, _) in noisy]
+    assert max(map(abs, residuals)) > 10
+    for weight in ([1] * 9, [g[0] for g, _ in noisy], [g[1] for g, _ in noisy]):
+        assert sum(r * w for r, w in zip(residuals, weight)) == pytest.approx(0, abs=1e-5)
+
+
+@pytest.mark.parametrize("pairs, status", [
+    ([], "too_few_points"),
+    (_distorted(1, 0, 9, 0, 1, 9)[:5], "too_few_points"),
+    ([((500, 300), t) for t in GRID_3X3], "degenerate"),  # gaze never moved
+    ([((x, 300), (x, y)) for x, y in GRID_3X3], "degenerate"),  # gaze moved along one line
+    ([((x, x / 2), (x, y)) for x, y in GRID_3X3], "degenerate"),
+    (_distorted(1, 0, 0, 0, 2.5, 0), "extreme"),
+    (_distorted(0.3, 0, 0, 0, 1, 0), "extreme"),
+    (_distorted(-1, 0, 1280, 0, 1, 0), "extreme"),  # mirrored
+    (_distorted(1, 0.8, 0, 0, 1, 0), "extreme"),
+])
+def test_bad_correction_falls_back_to_raw_gaze(pairs, status):
+    fit = fit_correction(pairs)
+    assert fit.status == status and fit.n_valid == len(pairs)
+    samples = [[-10, 1.5, 2.5], [-5, 3, 4]]
+    assert fit.apply(samples) == samples
+    assert (fit.coefficients is not None) == (status == "extreme")  # kept for the record
+
+
+def test_correction_works_with_some_points_lost():
+    assert fit_correction(_distorted(1, 0, 9, 0, 1.2, 9)[:6]).status == "ok"

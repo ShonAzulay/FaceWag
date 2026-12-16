@@ -210,6 +210,59 @@ def lab_point(
     )
 
 
+# Limits for a believable correction. Refits on 9 of the 20 points of the first
+# real runs gave scales of 0.9-1.7 and cross terms up to about 0.3.
+MIN_CORRECTION_POINTS = 6
+CORRECTION_SCALE = (0.5, 2.0)
+CORRECTION_MAX_CROSS = 0.5
+
+
+@dataclass
+class Correction:
+    """x' = a*x + b*y + c, y' = d*x + e*y + f. Applied only when status is "ok"."""
+
+    status: str  # ok | too_few_points | degenerate | extreme
+    n_valid: int
+    coefficients: list[float] | None = None  # [a, b, c, d, e, f]; also kept when rejected as extreme
+
+    def apply(self, samples: Sequence[Sample]) -> list[Sample]:
+        if self.status != "ok":
+            return list(samples)
+        a, b, c, d, e, f = self.coefficients
+        return [[t, a * x + b * y + c, d * x + e * y + f] for t, x, y in samples]
+
+
+def fit_correction(pairs: Sequence[tuple[tuple[float, float], tuple[float, float]]]) -> Correction:
+    """Least-squares affine map from estimated gaze to true targets.
+
+    ``pairs`` holds (gaze, target) for the valid correction points. The shift
+    (c, f) has no limit of its own: a large but consistent shift is exactly
+    what the correction is for.
+    """
+    n = len(pairs)
+    if n < MIN_CORRECTION_POINTS:
+        return Correction("too_few_points", n)
+    mx, my = (statistics.fmean(g[i] for g, _ in pairs) for i in (0, 1))
+    xs, ys = [g[0] - mx for g, _ in pairs], [g[1] - my for g, _ in pairs]
+    sxx, syy = sum(x * x for x in xs), sum(y * y for y in ys)
+    sxy = sum(x * y for x, y in zip(xs, ys))
+    det = sxx * syy - sxy * sxy
+    if det <= 1e-6 * sxx * syy:  # all gaze at one spot or along one line
+        return Correction("degenerate", n)
+
+    def axis(i: int) -> tuple[float, float, float]:
+        mean = statistics.fmean(target[i] for _, target in pairs)
+        sxt = sum(x * (target[i] - mean) for x, (_, target) in zip(xs, pairs))
+        syt = sum(y * (target[i] - mean) for y, (_, target) in zip(ys, pairs))
+        kx, ky = (syy * sxt - sxy * syt) / det, (sxx * syt - sxy * sxt) / det
+        return kx, ky, mean - kx * mx - ky * my
+
+    (a, b, c), (d, e, f) = axis(0), axis(1)
+    low, high = CORRECTION_SCALE
+    believable = low <= a <= high and low <= e <= high and max(abs(b), abs(d)) <= CORRECTION_MAX_CROSS
+    return Correction("ok" if believable else "extreme", n, [a, b, c, d, e, f])
+
+
 def radius_containing(distances: Sequence[float], share: float) -> float | None:
     """Smallest radius that contains at least ``share`` of the distances."""
     if not distances:
