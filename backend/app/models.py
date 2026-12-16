@@ -211,6 +211,20 @@ class LabRun(Base):
     median_error_deg: Mapped[float | None] = mapped_column(Float)
     aoi85_cm: Mapped[float | None] = mapped_column(Float)
 
+    # Bias correction, fitted on its own 3 x 3 grid. The results above are from
+    # raw gaze, corrected_* from corrected gaze (equal to raw if the fit was
+    # rejected). All empty for runs from before the correction existed.
+    correction_status: Mapped[str | None] = mapped_column(String(16))  # ok | too_few_points | degenerate | extreme
+    correction_n_valid: Mapped[int | None] = mapped_column(Integer)
+    correction_coefficients: Mapped[list | None] = mapped_column(JSON)  # [a, b, c, d, e, f], CSS px
+    correction_points: Mapped[list | None] = mapped_column(JSON)  # as received, with raw samples
+    corrected_hit_rate: Mapped[float | None] = mapped_column(Float)
+    corrected_mean_error_cm: Mapped[float | None] = mapped_column(Float)
+    corrected_median_error_cm: Mapped[float | None] = mapped_column(Float)
+    corrected_mean_error_deg: Mapped[float | None] = mapped_column(Float)
+    corrected_median_error_deg: Mapped[float | None] = mapped_column(Float)
+    corrected_aoi85_cm: Mapped[float | None] = mapped_column(Float)
+
     points: Mapped[list[LabPoint]] = relationship(order_by="LabPoint.order_index")
 
 
@@ -238,3 +252,11 @@ class LabPoint(Base):
     hit: Mapped[bool] = mapped_column(Boolean)
     n_samples: Mapped[int] = mapped_column(Integer)  # inside the window
     samples: Mapped[list] = mapped_column(JSON)  # all since shown: [t_ms from press, x_px, y_px]
+    corrected_gaze_x: Mapped[float | None] = mapped_column(Float)
+    corrected_gaze_y: Mapped[float | None] = mapped_column(Float)
+    corrected_dx_px: Mapped[float | None] = mapped_column(Float)
+    corrected_dy_px: Mapped[float | None] = mapped_column(Float)
+    corrected_error_px: Mapped[float | None] = mapped_column(Float)
+    corrected_error_cm: Mapped[float | None] = mapped_column(Float)
+    corrected_error_deg: Mapped[float | None] = mapped_column(Float)
+    corrected_hit: Mapped[bool | None] = mapped_column(Boolean)

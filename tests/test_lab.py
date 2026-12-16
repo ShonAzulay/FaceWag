@@ -4,6 +4,7 @@ import csv
 import io
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 
 from backend.app.config import ROOT_DIR, Settings
@@ -18,22 +19,28 @@ def gaze_at(x: float, y: float, n: int = 15) -> list:
     return [[-i * 33.0, x, y] for i in range(n, 0, -1)]
 
 
-def run_body(offset_px: float = 0, **overrides) -> dict:
-    """2 x 2 grid on a 24" screen at 125% display scaling, gaze shifted right."""
-    cell_w, cell_h = 1536 / 2, 864 / 2
+def grid(size: int, offset_px: float) -> list[dict]:
+    """size x size rectangles on a 1536 x 864 viewport, gaze shifted right."""
     points = []
-    for row in range(2):
-        for col in range(2):
-            x, y = (col + 0.5) * cell_w, (row + 0.5) * cell_h
+    for row in range(size):
+        for col in range(size):
+            x, y = (col + 0.5) * 1536 / size, (row + 0.5) * 864 / size
             points.append({
                 "row": row, "col": col, "target_x": x, "target_y": y, "width": 400, "height": 200,
                 "samples": gaze_at(x + offset_px, y),
             })
+    return points
+
+
+def run_body(offset_px: float = 0, correction_offset_px: float = 0, **overrides) -> dict:
+    """2 x 2 test on a 24" screen at 125% display scaling. The gaze shift can
+    differ between the correction grid and the test."""
     return {
         "device": "Home PC", "screen_inches": 24, "distance_cm": 60, "lighting": "day", "browser": "Chrome 157",
         "viewport_width": 1536, "viewport_height": 864, "device_pixel_ratio": 1.25, "gaze_provider": "webgazer",
         "calibration_points": 13, "grid_cols": 2, "grid_rows": 2, "window_ms": 500,
-        "validation": validation_points(), "points": points,
+        "validation": validation_points(), "correction_points": grid(3, correction_offset_px),
+        "points": grid(2, offset_px),
     } | overrides
 
 
@@ -110,6 +117,7 @@ def test_dashboard_groups_by_device_and_screen(client):
 @pytest.mark.parametrize("change", [
     {"device": "  "}, {"screen_inches": 0}, {"lighting": "disco"}, {"distance_cm": 5}, {"window_ms": 0},
     {"grid_cols": 3},  # points do not cover the grid
+    {"correction_points": []}, {"correction_points": grid(3, 0)[:8]}, {"correction_points": grid(2, 0)},
 ])
 def test_invalid_run_rejected(client, change):
     assert client.post(RUNS, json=run_body(**change), headers=AUTH).status_code == 422
@@ -154,3 +162,96 @@ def test_samples_after_the_press_are_ignored(client):
     for p in body["points"]:
         p["samples"] += [[10 * i, 0, 0] for i in range(1, 30)]
     assert client.post(RUNS, json=body, headers=AUTH).json()["mean_error_cm"] == 0
+
+
+# --- Bias correction ----------------------------------------------------
+
+
+def test_correction_is_scored_next_to_the_raw_gaze(client):
+    run = add_run(client, offset_px=250, correction_offset_px=250)
+    assert run["correction_status"] == "ok" and run["correction_n_valid"] == 9
+    assert run["correction_coefficients"] == pytest.approx([1, 0, -250, 0, 1, 0], abs=1e-6)
+    # Raw results stay as they were without a correction.
+    assert run["hit_rate"] == 0 and run["mean_error_cm"] == pytest.approx(8.65, abs=0.01)
+    assert run["corrected_hit_rate"] == 1
+    for key in ("mean_error_cm", "median_error_cm", "mean_error_deg", "median_error_deg", "aoi85_cm"):
+        assert run[f"corrected_{key}"] == pytest.approx(0, abs=1e-6)
+    p = run["points"][0]
+    assert p["gaze_x"] == p["target_x"] + 250 and p["hit"] is False
+    assert p["corrected_gaze_x"] == pytest.approx(p["target_x"]) and p["corrected_hit"] is True
+    assert client.get(f"{RUNS}/{run['id']}", headers=AUTH).json() == run
+
+
+def test_test_points_do_not_influence_the_correction(client):
+    run = add_run(client, offset_px=250, correction_offset_px=40)
+    assert run["correction_coefficients"] == pytest.approx([1, 0, -40, 0, 1, 0], abs=1e-6)
+    assert run["points"][0]["corrected_dx_px"] == pytest.approx(210)
+    assert run["n_points"] == 4 == len(run["points"])  # correction points are not scored
+
+
+def test_unusable_correction_falls_back_and_is_logged(client, caplog):
+    body = run_body(offset_px=60)
+    for p in body["correction_points"][:4]:
+        p["samples"] = []
+    run = client.post(RUNS, json=body, headers=AUTH).json()
+    assert run["correction_status"] == "too_few_points" and run["correction_n_valid"] == 5
+    assert run["correction_coefficients"] is None
+    assert run["corrected_mean_error_deg"] == run["mean_error_deg"] and run["corrected_hit_rate"] == run["hit_rate"]
+    assert "too_few_points" in caplog.text
+
+
+def test_correction_grid_uses_only_the_window_before_the_press(client):
+    body = run_body(offset_px=50, correction_offset_px=50)
+    for p in body["correction_points"]:
+        p["samples"] = [[-900, 0, 0]] + p["samples"] + [[20, 0, 0]]
+    assert client.post(RUNS, json=body, headers=AUTH).json()["corrected_mean_error_cm"] == pytest.approx(0, abs=1e-6)
+
+
+def test_dashboard_reports_the_average_improvement(client):
+    add_run(client, offset_px=60, correction_offset_px=60)  # 1.98 deg -> 0
+    add_run(client, offset_px=60, correction_offset_px=0)  # no change
+    add_run(client, offset_px=60, correction_offset_px=60, screen_inches=14)
+    body = run_body(offset_px=60)
+    for p in body["correction_points"]:
+        p["samples"] = []
+    client.post(RUNS, json=body, headers=AUTH)  # fell back: counts as no improvement
+    data = client.get(RUNS, headers=AUTH).json()
+    assert "correction_points" not in data["runs"][0]
+    c = {d["screen_inches"]: d for d in data["devices"]}[24]["correction"]
+    assert c["n_runs"] == 3 and c["n_fallback"] == 1
+    assert c["mean_error_deg"] == pytest.approx(1.98, abs=0.01)
+    assert c["improvement_deg"] == pytest.approx(0.66, abs=0.01)
+    assert c["corrected_mean_error_deg"] == pytest.approx(1.32, abs=0.01)
+    assert c["ci_half_width_deg"] > c["improvement_deg"]
+    assert c["hit_rate"] == c["corrected_hit_rate"] == 1
+    assert c["corrected_aoi85_cm"] < c["aoi85_cm"]
+
+
+def test_both_results_are_in_the_csv(client):
+    add_run(client, offset_px=60, correction_offset_px=60)
+    for table, key in (("lab_runs", "mean_error_cm"), ("lab_points", "error_cm")):
+        r = client.get(f"/api/admin/export/{table}.csv", headers=AUTH)
+        row = next(csv.DictReader(io.StringIO(r.text.lstrip("\ufeff"))))
+        assert float(row[key]) == pytest.approx(2.075, abs=0.001)
+        assert float(row[f"corrected_{key}"]) == pytest.approx(0, abs=1e-6)
+        assert "correction_points" not in row and "samples" not in row
+
+
+def test_runs_from_before_the_correction_are_kept(tmp_path):
+    url = f"sqlite:///{tmp_path / 'step1.db'}"
+    settings = Settings(database_url=url, admin_token="test-token", stimuli_dir=ROOT_DIR / "stimuli")
+    old = add_run(TestClient(create_app(settings)), offset_px=60)
+    engine = create_engine(url)
+    with engine.begin() as db:  # back to the tables of step 1
+        for table in ("lab_runs", "lab_points"):
+            for c in inspect(engine).get_columns(table):
+                if c["name"].startswith("correct"):
+                    db.execute(text(f"ALTER TABLE {table} DROP COLUMN {c['name']}"))
+    client = TestClient(create_app(settings))
+    run = client.get(f"{RUNS}/{old['id']}", headers=AUTH).json()
+    assert run["mean_error_deg"] == old["mean_error_deg"] and len(run["points"]) == 4
+    assert run["correction_status"] is None and run["corrected_hit_rate"] is None
+    assert client.get(RUNS, headers=AUTH).json()["devices"][0]["correction"] is None
+    add_run(client, offset_px=60, correction_offset_px=60)
+    device = client.get(RUNS, headers=AUTH).json()["devices"][0]
+    assert device["n_runs"] == 2 and device["correction"]["n_runs"] == 1

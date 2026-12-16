@@ -8,7 +8,8 @@ Tables:
     gaze           long format, one row per gaze sample, with image-normalized
                    coordinates and the AOI the sample falls in
     events         session events (fullscreen exits, tab switches, ...)
-    lab_runs       one row per accuracy test from /admin (not participant data)
+    lab_runs       one row per accuracy test from /admin (not participant data);
+                   corrected_* columns: the same scores after the bias correction
     lab_points     one row per key press in those tests (no raw samples)
 """
 from __future__ import annotations
@@ -172,7 +173,7 @@ def events_rows(db: Session):
 
 
 def lab_rows(db: Session, model: type[LabRun] | type[LabPoint]):
-    header = [c.key for c in model.__table__.columns if c.key != "samples"]
+    header = [c.key for c in model.__table__.columns if c.key not in ("samples", "correction_points")]
 
     def rows():
         for row in db.scalars(select(model).order_by(model.id)):

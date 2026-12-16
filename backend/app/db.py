@@ -42,6 +42,7 @@ class Database:
 
         Base.metadata.create_all(self.engine)
         upgrade_demographics(self.engine)
+        add_lab_columns(self.engine)
 
     def session(self) -> Iterator[Session]:
         db = self.SessionLocal()
@@ -49,6 +50,20 @@ class Database:
             yield db
         finally:
             db.close()
+
+
+def add_lab_columns(engine: Engine) -> None:
+    """Add lab columns that are newer than the database. Existing rows keep
+    their values and get NULL in the new columns."""
+    from .models import LabPoint, LabRun
+
+    for table in (LabRun.__table__, LabPoint.__table__):
+        have = {c["name"] for c in inspect(engine).get_columns(table.name)}
+        with engine.begin() as conn:
+            for column in table.columns:
+                if column.name not in have:
+                    kind = column.type.compile(engine.dialect)
+                    conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {column.name} {kind}"))
 
 
 def upgrade_demographics(engine: Engine) -> None:
