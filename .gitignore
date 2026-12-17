@@ -23,3 +23,6 @@ frontend/vendor/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Working notes for Claude sessions: local only
+_claude_notes/
