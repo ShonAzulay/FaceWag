@@ -10,7 +10,7 @@ import { measure } from "./lab-run.js";
 
 const TOKEN_KEY = "facewag-lab-token"; // sessionStorage: forgotten when the tab closes
 const NOTICE_KEY = "facewag-lab-notice"; // sessionStorage: shown once after a reload
-const SETUP_KEY = "facewag-lab-setup"; // localStorage: last setup, for quick repeats
+const SETUP_KEY = "facewag-lab-setup-2"; // localStorage: last setup, for quick repeats. Renamed so a saved 5 x 4 grid does not hide the 3 x 3 default
 const CARD_W_CM = 8.56; // credit card, 85.60 x 53.98 mm
 const CARD_H_CM = 5.398;
 const LIGHTING = { day: "אור יום", night: "לילה", lamp: "מנורה" };
@@ -140,7 +140,7 @@ function setup(devices, notice) {
     field("מרחק מהמסך בסנטימטרים", number("distance_cm", saved.distance_cm ?? 60, 25, 150, 1, "מרחק מהמסך")),
     field("תאורה", radios("lighting", Object.entries(LIGHTING), saved.lighting)),
     field("מספר מלבנים: לרוחב ולגובה", h("div", { class: "row" },
-      number("grid_cols", saved.grid_cols ?? 5, 2, 12, 1, "מלבנים לרוחב"), number("grid_rows", saved.grid_rows ?? 4, 2, 12, 1, "מלבנים לגובה"))),
+      number("grid_cols", saved.grid_cols ?? 3, 2, 12, 1, "מלבנים לרוחב"), number("grid_rows", saved.grid_rows ?? 3, 2, 12, 1, "מלבנים לגובה"))),
     field("חלון הדגימה לפני הלחיצה, באלפיות שנייה", number("window_ms", saved.window_ms ?? 500, 100, 3000, 50, "חלון הדגימה")),
     h("p", { class: "hint" }, "נרשמים לבד: רזולוציה ", ltr(resolution), ", הגדלת תצוגה ", ltr(percent(devicePixelRatio)), ", דפדפן ", ltr(browserName())),
     h("details", { open: Boolean(saved.card_px) },
