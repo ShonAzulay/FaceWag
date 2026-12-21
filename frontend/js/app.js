@@ -353,6 +353,15 @@ function radioGroup(name, options, required = true) {
   );
 }
 
+// 1-5 rating with labels at both ends.
+function scale(name, lowLabel, highLabel) {
+  return h("div", { class: "conf" },
+    h("span", { class: "end" }, lowLabel),
+    h("div", { class: "conf-pts", role: "radiogroup" },
+      [1, 2, 3, 4, 5].map((n) => h("label", { class: "conf-pt" }, h("input", { type: "radio", name, value: n, required: true }), n))),
+    h("span", { class: "end" }, highLabel));
+}
+
 function field(label, control, hint) {
   return h("div", { class: "field" }, h("div", { class: "label" }, label), control, hint || "");
 }
@@ -367,8 +376,10 @@ function demographics() {
       field(t("age"), h("input", { type: "number", name: "age", min: 18, max: 120, required: true, inputmode: "numeric" })),
       field(t("gender"), radioGroup("gender", ["female", "male", "other", "prefer_not"].map((g) => [g, t(`gender_${g}`)]))),
       field(t("dogOwner"), radioGroup("dog_owner", ["current", "past", "never"].map((g) => [g, t(`dog_${g}`)]))),
+      field(t("labrador"), radioGroup("labrador", ["yes", "no"].map((g) => [g, t(g)]))),
       field(t("profession"), radioGroup("profession", ["none", "veterinarian", "trainer", "other_dog_related"].map((g) => [g, t(`prof_${g}`)]))),
       yearsField,
+      field(t("bodyLanguage"), scale("body_language", t("bodyLanguage1"), t("bodyLanguage5"))),
       field(t("vision"), radioGroup("vision", ["none", "glasses", "lenses"].map((g) => [g, t(`vision_${g}`)]))),
       field(t("country"), h("input", { type: "text", name: "country", maxlength: 64, autocomplete: "country-name" })),
       h("div", { class: "actions" }, h("button", { class: "primary", type: "submit" }, t("next"), icon("arrow"))),
@@ -385,8 +396,8 @@ function demographics() {
       const fd = new FormData(form);
       const prof = fd.get("profession");
       const age = Number(fd.get("age"));
-      const ok = age >= 18 && fd.get("gender") && fd.get("dog_owner") && prof && fd.get("vision")
-        && (prof === "none" || fd.get("years") !== "");
+      const ok = age >= 18 && fd.get("gender") && fd.get("dog_owner") && fd.get("labrador") && prof
+        && fd.get("body_language") && fd.get("vision") && (prof === "none" || fd.get("years") !== "");
       if (!ok) {
         form.querySelector(".error")?.remove();
         btn.parentElement.before(errorBox(t("required")));
@@ -397,6 +408,8 @@ function demographics() {
           age,
           gender: fd.get("gender"),
           dog_owner: fd.get("dog_owner"),
+          labrador_owner: fd.get("labrador"),
+          body_language_familiarity: Number(fd.get("body_language")),
           profession: prof,
           years_experience: prof === "none" ? 0 : Number(fd.get("years")),
           vision_corrected: fd.get("vision"),
@@ -781,11 +794,7 @@ function askResponse(item, index, total) {
         field(t("questionState"), h("div", { class: "choices", role: "radiogroup" },
           choice("positive", "plus", t("statePositive")),
           choice("negative", "minus", t("stateNegative")))),
-        field(t("confidence"), h("div", { class: "conf" },
-          h("span", { class: "end" }, t("conf1")),
-          h("div", { class: "conf-pts", role: "radiogroup" },
-            [1, 2, 3, 4, 5].map((n) => h("label", { class: "conf-pt" }, h("input", { type: "radio", name: "confidence", value: n, required: true }), n))),
-          h("span", { class: "end" }, t("conf5")))),
+        field(t("confidence"), scale("confidence", t("conf1"), t("conf5"))),
         field(t("selfReport"), h("div", { class: "aoi-picker" },
           map,
           h("div", { class: "aoi-side" },
