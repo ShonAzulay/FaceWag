@@ -58,7 +58,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api.router)
     app.include_router(export.router)
     app.include_router(lab.router)
-    # Only the images folder is public; stimuli.json (labels) is never served.
+    # Only the image folders are public; stimuli.json (labels) is never served.
     app.mount("/stimuli/images", StaticFiles(directory=settings.stimuli_dir / "images"), name="stimuli")
+    app.mount("/stimuli/practice", StaticFiles(directory=settings.stimuli_dir / "practice"), name="practice")
     app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     return app

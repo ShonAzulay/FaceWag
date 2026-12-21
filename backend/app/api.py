@@ -101,6 +101,7 @@ def _config(settings: Settings, stim: StimulusSet) -> schemas.ExperimentConfig:
         aois=list(AOI_NAMES),
         consent_version=CONSENT_VERSION,
         placeholder_stimuli=stim.placeholder,
+        practice_images=[f"/stimuli/practice/{name}" for name in stim.practice_files],
     )
 
 

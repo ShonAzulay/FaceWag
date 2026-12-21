@@ -41,6 +41,7 @@ class ExperimentConfig(BaseModel):
     aois: list[str]
     consent_version: str
     placeholder_stimuli: bool
+    practice_images: list[str]  # URLs, shown before the trials; nothing about them is saved
 
 
 class SessionCreated(BaseModel):

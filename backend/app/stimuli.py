@@ -3,9 +3,13 @@
 The manifest (stimuli/stimuli.json) holds the ground truth and the model's
 output for every image. It is read only on the server: participants receive
 image ids and URLs, never labels or model predictions.
+
+Practice images live in stimuli/practice/. They are shown before the trials,
+have no labels, and must not be any of the experiment images.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -14,6 +18,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 AOI_NAMES = ("eyes", "ears", "forehead", "nose_mouth")
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".svg")
 State = Literal["positive", "negative"]
 
 Point = tuple[float, float]
@@ -60,6 +65,8 @@ class StimulusSet(BaseModel):
     version: str
     placeholder: bool = False
     stimuli: list[Stimulus] = Field(min_length=1)
+    # File names in stimuli/practice/, in display order. Set when loading.
+    practice_files: list[str] = Field(default_factory=list, exclude=True)
 
     @model_validator(mode="after")
     def _unique_ids(self) -> StimulusSet:
@@ -82,7 +89,22 @@ def load_stimulus_set(stimuli_dir: Path) -> StimulusSet:
     missing = stim_set.check_files(stimuli_dir)
     if missing:
         raise FileNotFoundError(f"stimulus images missing: {missing}")
+    stim_set.practice_files = practice_files(stimuli_dir, stim_set)
     return stim_set
+
+
+def practice_files(stimuli_dir: Path, stim_set: StimulusSet) -> list[str]:
+    """Practice image names, sorted. Fails if one has the same content as an
+    experiment image, so a practice answer can never be about a real stimulus."""
+    def digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    experiment = {digest(stimuli_dir / s.file) for s in stim_set.stimuli}
+    files = sorted(p for p in (stimuli_dir / "practice").iterdir() if p.suffix.lower() in IMAGE_SUFFIXES)
+    reused = [p.name for p in files if digest(p) in experiment]
+    if reused:
+        raise ValueError(f"practice images are also experiment images: {reused}")
+    return [p.name for p in files]
 
 
 def point_in_polygon(x: float, y: float, polygon: list[Point]) -> bool:

@@ -1,8 +1,11 @@
 """Meeting questionnaire: two background questions (Labrador ownership and
-familiarity with dog body language) and two open questions after the last trial."""
+familiarity with dog body language), two practice images before the trials, and
+two open questions after the last trial."""
 import csv
 import io
+import shutil
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 
@@ -165,3 +168,27 @@ def test_withdrawing_by_code_deletes_open_answers(client):
     assert len(export(client, "open_answers")) == 1
     assert client.post("/api/withdraw-by-code", json={"code": code}).status_code == 204
     assert export(client, "open_answers") == []
+
+
+# ---------------------------------------------------------------- practice images
+
+def test_practice_images_are_listed_and_served(client):
+    _, cfg = start_session(client)
+    assert cfg["practice_images"] == ["/stimuli/practice/practice1.svg", "/stimuli/practice/practice2.svg"]
+    for url in cfg["practice_images"]:
+        assert client.get(url).status_code == 200
+
+
+def test_practice_images_are_not_experiment_images(client):
+    _, cfg = start_session(client)
+    experiment = {p.read_bytes() for p in (ROOT_DIR / "stimuli" / "images").iterdir()}
+    for url in cfg["practice_images"]:
+        assert client.get(url).content not in experiment
+
+
+def test_server_refuses_a_practice_image_from_the_experiment_set(tmp_path):
+    stim = tmp_path / "stimuli"
+    shutil.copytree(ROOT_DIR / "stimuli", stim)
+    shutil.copy(stim / "images" / "demo03.jpg", stim / "practice" / "practice3.jpg")
+    with pytest.raises(ValueError, match="practice3.jpg"):
+        create_app(Settings(database_url=f"sqlite:///{tmp_path / 'x.db'}", stimuli_dir=stim))
