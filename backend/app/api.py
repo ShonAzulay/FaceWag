@@ -3,7 +3,7 @@
 Session flow enforced by the server (the client cannot skip steps):
 
     create -> consent -> demographics -> screen -> validation(passed)
-           -> trials (with drift checks) -> complete
+           -> trials (with drift checks) -> open answers (optional) -> complete
 
 Withdrawal is allowed at any time and deletes the participant's data. After
 the session, the personal code shown to the participant does the same.
@@ -24,7 +24,7 @@ from .config import Settings
 from .design import constrained_order
 from .metrics import evaluate_validation, trial_quality
 from .models import (
-    Calibration, Demographics, Event, Participant, Trial, WithdrawalCode, age_range, years_range,
+    Calibration, Demographics, Event, OpenAnswers, Participant, Trial, WithdrawalCode, age_range, years_range,
 )
 from .stimuli import AOI_NAMES, StimulusSet
 
@@ -48,7 +48,7 @@ def hash_code(code: str) -> str:
 
 def _erase(db: Session, p: Participant) -> None:
     """Delete everything about a participant except the bare, anonymous row."""
-    for model in (Trial, Calibration, Event, Demographics, WithdrawalCode):
+    for model in (Trial, Calibration, Event, Demographics, OpenAnswers, WithdrawalCode):
         db.execute(delete(model).where(model.participant_id == p.id))
     p.status = "withdrawn"
     p.screen = None
@@ -348,11 +348,27 @@ def event(pid: str, body: schemas.EventIn, db: Session = Depends(get_db)):
     db.commit()
 
 
+def _all_trials_done(db: Session, p: Participant) -> bool:
+    n = db.scalar(select(func.count()).select_from(Trial).where(Trial.participant_id == p.id))
+    return n == len(p.stimulus_order)
+
+
+@router.post("/sessions/{pid}/open-answers", status_code=204)
+def open_answers(pid: str, body: schemas.OpenAnswersIn, db: Session = Depends(get_db)):
+    """Open questions after the last trial. Sending again replaces the answers."""
+    p = _participant(db, pid)
+    _require(_all_trials_done(db, p), "all trials")
+    row = db.get(OpenAnswers, pid) or OpenAnswers(participant_id=pid)
+    row.positive_signs = body.positive_signs
+    row.negative_signs = body.negative_signs
+    db.add(row)
+    db.commit()
+
+
 @router.post("/sessions/{pid}/complete", status_code=204)
 def complete(pid: str, db: Session = Depends(get_db)):
     p = _participant(db, pid)
-    n = db.scalar(select(func.count()).select_from(Trial).where(Trial.participant_id == pid))
-    _require(n == len(p.stimulus_order), "all trials")
+    _require(_all_trials_done(db, p), "all trials")
     p.status = "completed"
     p.completed_at = datetime.now(timezone.utc)
     db.commit()

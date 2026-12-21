@@ -71,6 +71,16 @@ class DemographicsIn(BaseModel):
     body_language_familiarity: int = Field(ge=1, le=5)
 
 
+class OpenAnswersIn(BaseModel):
+    positive_signs: str | None = Field(default=None, max_length=1000)
+    negative_signs: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("positive_signs", "negative_signs")
+    @classmethod
+    def _blank_is_none(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+
 class DemographicsOut(BaseModel):
     group: Literal["lay", "professional", "ineligible"]
 

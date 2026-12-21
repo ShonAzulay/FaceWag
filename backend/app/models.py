@@ -111,6 +111,17 @@ class WithdrawalCode(Base):
     participant_id: Mapped[str] = mapped_column(ForeignKey("participants.id"), unique=True)
 
 
+class OpenAnswers(Base):
+    """Free-text answers after the last trial. Either may be empty (NULL)."""
+
+    __tablename__ = "open_answers"
+
+    participant_id: Mapped[str] = mapped_column(ForeignKey("participants.id"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    positive_signs: Mapped[str | None] = mapped_column(Text)  # what indicates a positive state
+    negative_signs: Mapped[str | None] = mapped_column(Text)  # what indicates a negative state
+
+
 class Calibration(Base):
     """One validation measurement (after calibration or as a drift check)."""
 

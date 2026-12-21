@@ -8,6 +8,7 @@ Tables:
     gaze           long format, one row per gaze sample, with image-normalized
                    coordinates and the AOI the sample falls in
     events         session events (fullscreen exits, tab switches, ...)
+    open_answers   free-text answers after the last trial, one row per participant
     lab_runs       one row per accuracy test from /admin (not participant data);
                    corrected_* columns: the same scores after the bias correction
     lab_points     one row per key press in those tests (no raw samples)
@@ -26,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from .api import get_db, get_settings, get_stimuli
 from .config import Settings
-from .models import Calibration, Demographics, Event, LabPoint, LabRun, Participant, Trial
+from .models import Calibration, Demographics, Event, LabPoint, LabRun, OpenAnswers, Participant, Trial
 from .stimuli import AOI_NAMES, StimulusSet, aoi_of
 
 router = APIRouter(prefix="/api/admin")
@@ -173,6 +174,24 @@ def events_rows(db: Session):
     return header, rows()
 
 
+def _text_cell(value: str | None) -> str:
+    """Free text as a spreadsheet shows it: a leading =, +, - or @ would make
+    Excel read the cell as a formula, so such text gets a leading apostrophe."""
+    if not value:
+        return ""
+    return "'" + value if value[0] in "=+-@" else value
+
+
+def open_answers_rows(db: Session):
+    header = ["participant_id", "created_at", "positive_signs", "negative_signs"]
+
+    def rows():
+        for a in db.scalars(select(OpenAnswers).order_by(OpenAnswers.created_at)):
+            yield [a.participant_id, _iso(a.created_at), _text_cell(a.positive_signs), _text_cell(a.negative_signs)]
+
+    return header, rows()
+
+
 def lab_rows(db: Session, model: type[LabRun] | type[LabPoint]):
     header = [c.key for c in model.__table__.columns if c.key not in ("samples", "correction_points")]
 
@@ -184,7 +203,8 @@ def lab_rows(db: Session, model: type[LabRun] | type[LabPoint]):
     return header, rows()
 
 
-TABLES = ("participants", "demographics", "validations", "trials", "gaze", "events", "lab_runs", "lab_points")
+TABLES = ("participants", "demographics", "validations", "trials", "gaze", "events", "open_answers", "lab_runs",
+          "lab_points")
 
 
 @router.get("/export/{table}.csv", dependencies=[Depends(require_admin)])
@@ -196,6 +216,7 @@ def export(table: str, db: Session = Depends(get_db), stim: StimulusSet = Depend
         "trials": lambda: trials_rows(db, stim),
         "gaze": lambda: gaze_rows(db, stim),
         "events": lambda: events_rows(db),
+        "open_answers": lambda: open_answers_rows(db),
         "lab_runs": lambda: lab_rows(db, LabRun),
         "lab_points": lambda: lab_rows(db, LabPoint),
     }
