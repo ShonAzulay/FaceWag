@@ -80,8 +80,8 @@ const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
-  star: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
-  barrier: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
 };
 
 function icon(name) {
@@ -645,6 +645,7 @@ function instructions() {
     return card(
       "list", t("instrTitle"),
       h("ol", { class: "steps-list" }, t("instrBody").map((p) => h("li", {}, p))),
+      note(t("instrHard")),
       h("div", { class: "actions" }, btn),
     );
   }, "task");
@@ -778,8 +779,8 @@ function askResponse(item, index, total) {
           h("p", { class: "progress" }, t("trialProgress", { n: index + 1, total })),
           h("div", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width: ${((index + 1) / total) * 100}%` }))),
         field(t("questionState"), h("div", { class: "choices", role: "radiogroup" },
-          choice("positive", "star", t("statePositive")),
-          choice("negative", "barrier", t("stateNegative")))),
+          choice("positive", "plus", t("statePositive")),
+          choice("negative", "minus", t("stateNegative")))),
         field(t("confidence"), h("div", { class: "conf" },
           h("span", { class: "end" }, t("conf1")),
           h("div", { class: "conf-pts", role: "radiogroup" },
