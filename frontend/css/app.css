@@ -371,7 +371,7 @@ button:focus-visible, input:focus-visible, .choice:has(input:focus-visible),
 .field { margin: 22px 0; }
 .field[hidden] { display: none; }
 .field .label { font-weight: 700; margin-bottom: 10px; }
-input[type="number"], input[type="text"] {
+input[type="number"], input[type="text"], textarea {
   font: inherit;
   padding: 10px 14px;
   border: 1.5px solid var(--line);
@@ -381,7 +381,8 @@ input[type="number"], input[type="text"] {
   width: 14rem;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
-input[type="number"]:focus, input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring); outline: none; }
+input[type="number"]:focus, input[type="text"]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring); outline: none; }
+textarea { width: 100%; min-height: 6.5rem; resize: vertical; line-height: 1.5; }
 .options { display: flex; flex-wrap: wrap; gap: 10px; }
 .options.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .option, .check {

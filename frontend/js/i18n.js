@@ -129,6 +129,12 @@ const STRINGS = {
     breakTitle: "הפסקה קצרה",
     breakBody: "אפשר לנוח רגע. כשתהיו מוכנים, שבו באותה תנוחה ולחצו להמשך.",
 
+    openTitle: "שתי שאלות לסיום",
+    openBody: "אפשר לענות בכמה מילים, ואפשר גם להשאיר ריק.",
+    openHint: "אל תכתבו שמות או פרטים שיכולים לזהות אתכם או אנשים אחרים.",
+    openPositive: "מה לדעתכם מעיד על מצב חיובי של כלב?",
+    openNegative: "מה לדעתכם מעיד על מצב שלילי של כלב?",
+
     doneTitle: "תודה רבה!",
     doneBody: "סיימתם את הניסוי. המצלמה כבויה. אפשר לסגור את החלון.",
     excludedTitle: "תודה על ההשתתפות",
@@ -287,6 +293,12 @@ const STRINGS = {
     practiceDoneBody: "The study itself starts now. From here on, your answers are saved.",
     breakTitle: "Short break",
     breakBody: "Take a moment to rest. When you are ready, sit in the same position and continue.",
+
+    openTitle: "Two last questions",
+    openBody: "A few words are enough, and you may also leave them empty.",
+    openHint: "Please do not write names or any details that could identify you or other people.",
+    openPositive: "In your opinion, what indicates that a dog is in a positive state?",
+    openNegative: "In your opinion, what indicates that a dog is in a negative state?",
 
     doneTitle: "Thank you!",
     doneBody: "You have finished the study. The camera is off. You can close this window.",

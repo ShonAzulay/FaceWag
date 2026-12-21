@@ -81,6 +81,9 @@ export class Api {
   trial(tr) {
     return request("POST", this.#s("/trials"), tr);
   }
+  openAnswers(a) {
+    return request("POST", this.#s("/open-answers"), a);
+  }
   complete() {
     return request("POST", this.#s("/complete"));
   }

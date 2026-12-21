@@ -142,7 +142,7 @@ onLangChange(async (lang) => {
 
 function captureForm() {
   const values = {};
-  app.querySelectorAll("input, select").forEach((el) => {
+  app.querySelectorAll("input, select, textarea").forEach((el) => {
     if (!el.name) return;
     if (el.type === "radio" || el.type === "checkbox") {
       if (el.checked) (values[el.name] ||= []).push(el.value);
@@ -152,7 +152,7 @@ function captureForm() {
 }
 
 function restoreForm(values) {
-  app.querySelectorAll("input, select").forEach((el) => {
+  app.querySelectorAll("input, select, textarea").forEach((el) => {
     if (!(el.name in values)) return;
     const v = values[el.name];
     if (el.type === "radio" || el.type === "checkbox") el.checked = v.includes(el.value);
@@ -834,6 +834,33 @@ function askResponse(index, total, practice = false) {
   });
 }
 
+// Two optional open questions after the last trial; saving them also
+// completes the session.
+function openQuestions() {
+  return new Promise((resolve) => {
+    show(() => {
+      const area = (name) => h("textarea", { name, maxlength: 1000, rows: 4 });
+      const btn = primary(t("next"));
+      btn.addEventListener("click", () => guarded(btn, async () => {
+        await api.openAnswers({
+          positive_signs: app.querySelector("textarea[name=positive_signs]").value,
+          negative_signs: app.querySelector("textarea[name=negative_signs]").value,
+        });
+        await api.complete();
+        resolve();
+      }));
+      return card(
+        "doc", t("openTitle"),
+        h("p", {}, t("openBody")),
+        note(t("openHint")),
+        field(t("openPositive"), area("positive_signs")),
+        field(t("openNegative"), area("negative_signs")),
+        h("div", { class: "actions" }, btn),
+      );
+    }, "task");
+  });
+}
+
 function breakScreen() {
   return new Promise((resolve) => {
     show(() => card("coffee", t("breakTitle"), h("p", {}, t("breakBody")),
@@ -911,8 +938,8 @@ async function runTrials() {
     if (!inExperiment) return; // excluded during a drift check
     if (config.break_every && done % config.break_every === 0 && done < total) await breakScreen();
   }
-  await api.complete();
-  stopEverything();
+  stopEverything(); // camera off and full screen left before the open questions
+  await openQuestions();
   renderChrome();
   show(() => h(
     "section", { class: "card hero" },
