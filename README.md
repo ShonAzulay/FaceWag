@@ -16,7 +16,7 @@ A browser-based experiment that estimates gaze from the participant's own webcam
 
 1. Welcome screen, with device requirements. Phones and tablets are blocked.
 2. Consent. The text is a draft that must be replaced with the ethics-approved wording.
-3. Background questions: age, gender, dog ownership, profession, years of experience and vision correction. Age and years of experience are stored only as ranges (see [Privacy and security](#privacy-and-security)). The server assigns the group:
+3. Background questions: age, gender, dog ownership, Labrador ownership (yes / no), profession, years of experience, familiarity with dog body language (1–5) and vision correction. All are required except country. Age and years of experience are stored only as ranges (see [Privacy and security](#privacy-and-security)). The server assigns the group from profession and years only:
    - `lay`: no professional work with dogs.
    - `professional`: veterinarian or trainer with at least 3 years of active work.
    - `ineligible`: anyone else. These participants may continue, and their data is flagged.
@@ -28,12 +28,15 @@ A browser-based experiment that estimates gaze from the participant's own webcam
    - continue, if mean accuracy ≤ `FACEWAG_VALIDATION_THRESHOLD_DEG` (default 4.5°), every point produced data, and the sampling rate is at least 10 Hz;
    - recalibrate, up to `FACEWAG_MAX_RECALIBRATIONS` times;
    - exclude the session.
-9. Trials. Each trial shows a fixation cross (1 s), then the dog image, displayed large, for 5 s while gaze is recorded. The participant then answers:
-   - positive or negative state;
+9. Instructions. They tell participants that the photos are hard and to answer by intuition.
+10. Practice. Two practice images (`stimuli/practice/`), each in the same flow as a trial and labelled "אימון" / "Practice", with no right or wrong feedback. Nothing about them is recorded or sent: no answers and no gaze. They do not count towards trial progress, drift checks or breaks. A short screen then says that the study itself starts.
+11. Trials. Each trial shows a fixation cross (1 s), then the dog image, displayed large, for 5 s while gaze is recorded. The participant then answers:
+   - "What do you think is the dog's emotional state?": positive or negative (stored as `positive` / `negative`);
    - confidence on a 1–5 scale;
    - which facial regions they relied on.
-10. A short drift check every 10 trials (fails lead to recalibration) and a break every 20 trials.
-11. End screen. The camera is released, and the participant gets a personal code (for example `K7QM-2XPA-9CRT`). The same code is shown on the screen for excluded participants.
+12. A short drift check every 10 trials (fails lead to recalibration) and a break every 20 trials.
+13. Open questions. After the last trial the camera is turned off, and two optional free-text questions ask what indicates a positive and a negative state in a dog (up to 1000 characters each). A note asks participants not to write names or identifying details. Saving them completes the session.
+14. End screen. The camera is released, and the participant gets a personal code (for example `K7QM-2XPA-9CRT`). The same code is shown on the screen for excluded participants.
 
 A "withdraw and delete my data" button is visible throughout. After the session, the participant can delete their data by entering the personal code at `/?withdraw`. Each screen is in Hebrew (default) or English. The language toggle keeps form answers, and the chosen language is saved with every trial.
 
@@ -60,6 +63,7 @@ A "withdraw and delete my data" button is visible throughout. After the session,
 - **Model attention:** `model_aoi_attention` holds the share of the EigenCAM map that falls inside each AOI.
 - **Unseen dogs:** `model_unseen_dog` must be `true` for real data. Predictions must come from a model that did not see that dog in training, otherwise "model correct / wrong" is not meaningful.
 - **Placeholders:** the repository ships 8 placeholder images (`placeholder: true`). Regenerate them with `python scripts/make_placeholder_stimuli.py`, or replace the folder with the real set.
+- **Practice images:** every image file in `stimuli/practice/` (`.jpg`, `.jpeg`, `.png`, `.webp`, `.svg`) is shown before the trials, in file name order. They are not in `stimuli.json` and have no labels. The repository ships two placeholders. The server refuses to start if a practice image has the same content as an experiment image.
 
 **Stimulus order.** Each participant gets a seeded random order, stored so it can be reproduced, with these constraints:
 - the same dog is never shown twice in a row;
@@ -78,11 +82,12 @@ curl -H "Authorization: Bearer $FACEWAG_ADMIN_TOKEN" http://localhost:8000/api/a
 | Table | Content |
 |---|---|
 | `participants` | Session, status, exclusion reason, screen, px/cm, stimulus order, recruitment link |
-| `demographics` | Background answers (`age_range`, `years_range`) and assigned group |
+| `demographics` | Background answers (`age_range`, `years_range`, `labrador_owner`, `body_language_familiarity`) and assigned group. Rows from before the last two questions have them empty |
 | `validations` | Every validation and drift check: accuracy and precision (deg and px), sampling rate, pass/fail |
 | `trials` | Answer, confidence, self-reported AOIs, reaction time, ground truth, model prediction, outcome category (`both_correct`, `model_only_correct`, `human_only_correct`, `both_wrong`), quality flags |
 | `gaze` | Long format, one row per sample: time from image onset, screen px, image-normalized coordinates, AOI |
 | `events` | Full-screen exits, tab switches, camera errors |
+| `open_answers` | One row per participant who reached the open questions: `positive_signs`, `negative_signs` (empty if left blank). Answers that start with `=`, `+`, `-` or `@` get a leading `'`, so Excel does not read them as formulas |
 | `lab_runs` | Admin Lab: one row per accuracy run, with setup and scores |
 | `lab_points` | Admin Lab: one row per key press, with target, estimated gaze and error |
 
@@ -149,7 +154,7 @@ backend/app/    FastAPI app: api.py (participant flow), export.py (researcher CS
                 stimuli.py (manifest + AOI mapping), models.py, schemas.py, config.py
 frontend/       index.html, css/, js/ (app.js flow, calibration.js, gaze.js providers, debug.js debug view, i18n.js texts),
                 admin/ with js/lab.js, js/lab-run.js and css/lab.css (Admin Lab)
-stimuli/        stimuli.json + images/
+stimuli/        stimuli.json + images/, practice/ (practice images, no labels)
 scripts/        fetch_webgazer.py, make_placeholder_stimuli.py
 tests/          pytest suite
 ```
@@ -164,7 +169,9 @@ tests/          pytest suite
   - years of experience: `none`, `under_3`, `3-5`, `6-10`, `11-20`, `21+` (each range includes its lower bound, so `3-5` means 3 to under 6).
 
   Databases from older versions are converted on the next start, and their exact columns are dropped.
-- **Withdrawal:** withdrawing deletes the participant's demographics, trials, validations and events.
+- **Older databases:** new tables and new demographics and Admin Lab columns are added on server start. Existing rows keep their values and get empty new columns.
+- **Free text:** the open questions ask participants not to write names or identifying details. Read the answers before sharing the export.
+- **Withdrawal:** withdrawing deletes the participant's demographics (including the newer background answers), trials, validations, events and open answers.
 - **Withdrawal after the session:** each session gets a random 12-character code, shown to the participant at the end. The server keeps only its SHA-256 hash, in `withdrawal_codes`. Entering the code at `/?withdraw` (`POST /api/withdraw-by-code`) deletes the data the same way. A code works once.
 - **No IP addresses in logs:** the app turns off Uvicorn's access log, which would print every client's IP address. When deploying, check that the reverse proxy or hosting platform in front of the app does not keep IP addresses either. Most do by default.
 - **Hidden labels:** ground truth and model outputs are never sent to the browser.
