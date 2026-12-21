@@ -674,10 +674,12 @@ async function preload(urls) {
   })));
 }
 
-async function presentStimulus(item) {
+// With `practiceLabel`, the label stays on screen and no gaze is recorded.
+async function presentStimulus(item, practiceLabel = null) {
   const stage = h("div", { class: "trial-stage" });
   const cross = h("div", { class: "fixation", "aria-hidden": "true" }, "+");
   stage.appendChild(cross);
+  if (practiceLabel) stage.appendChild(h("div", { class: "stage-label" }, practiceLabel));
   document.body.appendChild(stage);
   await sleep(config.fixation_ms);
 
@@ -691,6 +693,11 @@ async function presentStimulus(item) {
   img.height = Math.round(natH * scale);
   cross.remove();
   stage.appendChild(img);
+  if (practiceLabel) {
+    await sleep(config.stimulus_ms);
+    stage.remove();
+    return null;
+  }
   // Wait for layout, then start recording at the first painted frame.
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const flags = new Set();
@@ -773,7 +780,8 @@ function aoiMap(aois, form) {
   return { map, sync };
 }
 
-function askResponse(item, index, total) {
+// `practice`: same questions, labelled as practice and without the trial meter.
+function askResponse(index, total, practice = false) {
   return new Promise((resolve) => {
     const shownAt = performance.now();
     let rtMs = null;
@@ -785,12 +793,12 @@ function askResponse(item, index, total) {
         h("span", { class: "badge" }, icon(iconName)),
         h("span", {}, label),
       );
-      const form = h("form", { class: "card response" });
+      const form = h("form", { class: practice ? "card response practice" : "card response" });
       const { map, sync } = aoiMap(config.aois, form);
       form.append(
         h("div", { class: "progress-row" },
-          h("p", { class: "progress" }, t("trialProgress", { n: index + 1, total })),
-          h("div", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width: ${((index + 1) / total) * 100}%` }))),
+          h("p", { class: "progress" }, t(practice ? "practiceProgress" : "trialProgress", { n: index + 1, total })),
+          practice ? "" : h("div", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width: ${((index + 1) / total) * 100}%` }))),
         field(t("questionState"), h("div", { class: "choices", role: "radiogroup" },
           choice("positive", "plus", t("statePositive")),
           choice("negative", "minus", t("stateNegative")))),
@@ -833,9 +841,29 @@ function breakScreen() {
   });
 }
 
+// Practice images: same flow as a trial, but nothing is sent to the server
+// and nothing counts towards trials, drift checks or breaks.
+async function runPractice() {
+  const urls = config.practice_images;
+  if (!urls.length) return;
+  await preload(urls);
+  for (let i = 0; i < urls.length; i++) {
+    await ensureFullscreen();
+    rerender = null;
+    app.replaceChildren();
+    await presentStimulus({ url: urls[i] }, t("practiceProgress", { n: i + 1, total: urls.length }));
+    await askResponse(i, urls.length, true); // answer discarded
+  }
+  await new Promise((resolve) => {
+    show(() => card("check", t("practiceDoneTitle"), h("p", {}, t("practiceDoneBody")),
+      h("div", { class: "actions" }, primary(t("start"), { onclick: resolve }))), "task");
+  });
+}
+
 async function runTrials() {
   const items = await api.stimuli();
   await preload(items.map((i) => i.url));
+  await runPractice();
   const total = items.length;
   for (let i = 0; i < total; i++) {
     const item = items[i];
@@ -843,7 +871,7 @@ async function runTrials() {
     rerender = null;
     app.replaceChildren();
     const presented = await presentStimulus(item);
-    const answer = await askResponse(item, i, total);
+    const answer = await askResponse(i, total);
     let res;
     for (;;) {
       try {
