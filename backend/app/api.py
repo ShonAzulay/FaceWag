@@ -183,6 +183,8 @@ def demographics(
     row.profession = body.profession
     row.vision_corrected = body.vision_corrected
     row.country = body.country
+    row.labrador_owner = body.labrador_owner
+    row.body_language_familiarity = body.body_language_familiarity
     row.group = group
     db.add(row)
     db.commit()

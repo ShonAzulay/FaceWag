@@ -42,7 +42,7 @@ class Database:
 
         Base.metadata.create_all(self.engine)
         upgrade_demographics(self.engine)
-        add_lab_columns(self.engine)
+        add_missing_columns(self.engine)
 
     def session(self) -> Iterator[Session]:
         db = self.SessionLocal()
@@ -52,12 +52,12 @@ class Database:
             db.close()
 
 
-def add_lab_columns(engine: Engine) -> None:
-    """Add lab columns that are newer than the database. Existing rows keep
-    their values and get NULL in the new columns."""
-    from .models import LabPoint, LabRun
+def add_missing_columns(engine: Engine) -> None:
+    """Add demographics and lab columns that are newer than the database.
+    Existing rows keep their values and get NULL in the new columns."""
+    from .models import Demographics, LabPoint, LabRun
 
-    for table in (LabRun.__table__, LabPoint.__table__):
+    for table in (Demographics.__table__, LabRun.__table__, LabPoint.__table__):
         have = {c["name"] for c in inspect(engine).get_columns(table.name)}
         with engine.begin() as conn:
             for column in table.columns:

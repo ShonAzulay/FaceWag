@@ -67,6 +67,8 @@ class DemographicsIn(BaseModel):
     years_experience: float = Field(default=0, ge=0, le=80)
     vision_corrected: Literal["none", "glasses", "lenses"] | None = None
     country: str | None = Field(default=None, max_length=64)
+    labrador_owner: Literal["yes", "no"]
+    body_language_familiarity: int = Field(ge=1, le=5)
 
 
 class DemographicsOut(BaseModel):

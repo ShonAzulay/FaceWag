@@ -80,12 +80,13 @@ def participants_rows(db: Session):
 
 def demographics_rows(db: Session):
     header = ["participant_id", "group", "age_range", "gender", "dog_owner", "profession", "years_range",
-              "vision_corrected", "country"]
+              "vision_corrected", "country", "labrador_owner", "body_language_familiarity"]
 
     def rows():
         for d in db.scalars(select(Demographics)):
             yield [d.participant_id, d.group, d.age_range, d.gender, d.dog_owner, d.profession, d.years_range,
-                   d.vision_corrected or "", d.country or ""]
+                   d.vision_corrected or "", d.country or "", d.labrador_owner or "",
+                   d.body_language_familiarity or ""]
 
     return header, rows()
 

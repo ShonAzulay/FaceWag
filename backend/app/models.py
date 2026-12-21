@@ -91,6 +91,9 @@ class Demographics(Base):
     group: Mapped[str] = mapped_column(String(16))  # lay | professional | ineligible
     vision_corrected: Mapped[str | None] = mapped_column(String(16))  # none | glasses | lenses
     country: Mapped[str | None] = mapped_column(String(64))
+    # Added for the meeting questionnaire; NULL in rows from before it.
+    labrador_owner: Mapped[str | None] = mapped_column(String(8))  # yes | no
+    body_language_familiarity: Mapped[int | None] = mapped_column(Integer)  # 1..5
 
     participant: Mapped[Participant] = relationship(back_populates="demographics")
 

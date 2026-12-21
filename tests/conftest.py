@@ -57,7 +57,8 @@ def start_session(client: TestClient, **overrides) -> tuple[str, dict]:
     return data["participant_id"], data["config"]
 
 
-DEMO_LAY = {"age": 30, "gender": "female", "dog_owner": "never", "profession": "none", "vision_corrected": "none"}
+DEMO_LAY = {"age": 30, "gender": "female", "dog_owner": "never", "profession": "none", "vision_corrected": "none",
+            "labrador_owner": "no", "body_language_familiarity": 3}
 
 
 def ready_session(client: TestClient, demographics: dict | None = None) -> tuple[str, dict]:
