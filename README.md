@@ -25,12 +25,12 @@ A browser-based experiment that estimates gaze from the participant's own webcam
 6. Full screen. Exits and tab switches are logged and flagged on the trial they happen in.
 7. Calibration. Nine points, 5 clicks each. If the measured window is at least 40 cm wide, 13 points are used instead (larger screens need more points). The number is logged as a `calibration_points` event.
 8. Validation. Five different points, look only. The server computes accuracy and precision in px and degrees, then decides:
-   - continue, if mean accuracy ≤ `FACEWAG_VALIDATION_THRESHOLD_DEG` (default 4.5°), every point produced data, and the sampling rate is at least 10 Hz;
-   - recalibrate, up to `FACEWAG_MAX_RECALIBRATIONS` times;
+   - continue, if mean accuracy ≤ `FACEWAG_VALIDATION_THRESHOLD_DEG` (default 4.5°), every point produced data, and the sampling rate is at least 10 Hz,
+   - recalibrate, up to `FACEWAG_MAX_RECALIBRATIONS` times, or
    - exclude the session.
 9. Trials. Each trial shows a fixation cross (1 s), then the dog image, displayed large, for 5 s while gaze is recorded. The participant then answers:
-   - positive or negative state;
-   - confidence on a 1–5 scale;
+   - positive or negative state,
+   - confidence on a 1–5 scale,
    - which facial regions they relied on.
 10. A short drift check every 10 trials (fails lead to recalibration) and a break every 20 trials.
 11. End screen. The camera is released, and the participant gets a personal code (for example `K7QM-2XPA-9CRT`). The same code is shown on the screen for excluded participants.
@@ -62,7 +62,7 @@ A "withdraw and delete my data" button is visible throughout. After the session,
 - **Placeholders:** the repository ships 8 placeholder images (`placeholder: true`). Regenerate them with `python scripts/make_placeholder_stimuli.py`, or replace the folder with the real set.
 
 **Stimulus order.** Each participant gets a seeded random order, stored so it can be reproduced, with these constraints:
-- the same dog is never shown twice in a row;
+- the same dog is never shown twice in a row,
 - no more than 3 trials in a row share a true state or a model outcome.
 
 If a factor is unbalanced, its run limit is raised to the smallest feasible value.
@@ -144,7 +144,7 @@ tests/          pytest suite
 
 - **What is stored:** no names, e-mails, IP addresses, images or video. A participant is a random server-generated id.
 - **Ranges, not exact values:** age and years of experience could identify people in a small professional pool. The server uses the exact values only to assign the group, then stores ranges:
-  - age: `18-24`, `25-34`, `35-44`, `45-54`, `55-64`, `65+`;
+  - age: `18-24`, `25-34`, `35-44`, `45-54`, `55-64`, `65+`,
   - years of experience: `none`, `under_3`, `3-5`, `6-10`, `11-20`, `21+` (each range includes its lower bound, so `3-5` means 3 to under 6).
 
   Databases from older versions are converted on the next start, and their exact columns are dropped.
